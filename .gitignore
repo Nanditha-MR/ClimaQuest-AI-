@@ -1,0 +1,18 @@
+# Python virtual environment
+.venv/
+venv/
+
+# Python cache files
+__pycache__/
+*.py[cod]
+
+# Test & tool caches
+.pytest_cache/
+.ruff_cache/
+
+# Environment variables (secrets stay local!)
+.env
+
+# Local SQLite databases (will be created in Stage 2)
+*.db
+*.sqlite3

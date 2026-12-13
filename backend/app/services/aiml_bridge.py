@@ -1,0 +1,120 @@
+"""Clean interface bridge for Member 3 (AI/ML) feature access and model output ingestion."""
+
+from typing import Any
+import uuid
+
+from sqlalchemy.orm import Session
+
+from app.core.exceptions import NotFoundError
+from app.models.intelligence import AnomalyEvent
+from app.models.location import Location
+from app.models.weather import WeatherRecord
+from app.pipeline.features import engineer_time_series_features, records_to_dataframe
+from app.schemas.intelligence import AIMLModelOutputIn
+from app.utils.time_utils import ensure_utc
+
+
+class AIMLBridgeService:
+    """Decoupled contract allowing Member 3's AI/ML models to consume features and submit outputs."""
+
+    def export_clean_features(self, db: Session, location_id: int, limit: int = 240) -> dict[str, Any]:
+        """Export cleaned, engineered time-series records ready for Member 3's ML pipelines."""
+        loc = db.query(Location).filter(Location.id == location_id).first()
+        if loc is None:
+            raise NotFoundError(f"Location {location_id} not found.")
+
+        rows = (
+            db.query(WeatherRecord)
+            .filter(WeatherRecord.location_id == location_id)
+            .order_by(WeatherRecord.timestamp_utc.asc())
+            .limit(limit)
+            .all()
+        )
+        raw_dicts = [
+            {
+                "timestamp_utc": ensure_utc(r.timestamp_utc),
+                "temperature_c": r.temperature_c,
+                "humidity_pct": r.humidity_pct,
+                "precipitation_mm": r.precipitation_mm,
+                "wind_speed_kmh": r.wind_speed_kmh,
+                "wind_gusts_kmh": r.wind_gusts_kmh,
+                "pressure_hpa": r.pressure_hpa,
+            }
+            for r in rows
+        ]
+        df = engineer_time_series_features(records_to_dataframe(raw_dicts))
+        if not df.empty:
+            df["timestamp_utc"] = df["timestamp_utc"].dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+        records_out = df.where(df.notna(), None).to_dict(orient="records") if not df.empty else []
+
+        return {
+            "location_id": location_id,
+            "location_name": loc.name,
+            "record_count": len(records_out),
+            "feature_columns": list(df.columns) if not df.empty else [],
+            "records": records_out,
+        }
+
+    def register_model_output(self, db: Session, payload: AIMLModelOutputIn) -> dict[str, Any]:
+        """Accept externally computed AI/ML anomaly/uncertainty results with honest model-status flags."""
+        loc = db.query(Location).filter(Location.id == payload.location_id).first()
+        if loc is None:
+            raise NotFoundError(f"Location {payload.location_id} not found.")
+
+        ts = ensure_utc(payload.timestamp_utc)
+        uid = f"ML-{loc.id}-{uuid.uuid4().hex[:8].upper()}"
+        event = AnomalyEvent(
+            event_uid=uid,
+            location_id=loc.id,
+            anomaly_type="external_ml_detection" if payload.is_anomaly else "external_ml_evaluation",
+            start_time_utc=ts,
+            end_time_utc=ts,
+            intensity_score=payload.anomaly_score,
+            deviation_value=payload.anomaly_score,
+            variables_json=payload.variables or ["unspecified"],
+            historical_context_json={
+                "model_name": payload.model_name,
+                "model_version": payload.model_version,
+                "is_evaluated_model": payload.is_evaluated_model,
+                "uncertainty_interval": payload.uncertainty_interval,
+            },
+            detection_method=f"aiml_bridge:{payload.model_name}@{payload.model_version}",
+            confidence=payload.anomaly_score if payload.is_evaluated_model else 0.5,
+            explanation=payload.explanation,
+            status="active" if payload.is_anomaly else "monitored",
+        )
+        db.add(event)
+        db.commit()
+        db.refresh(event)
+        return {
+            "accepted": True,
+            "event_uid": event.event_uid,
+            "model_name": payload.model_name,
+            "is_evaluated_model": payload.is_evaluated_model,
+            "integration_note": (
+                "Accepted evaluated ML model output."
+                if payload.is_evaluated_model
+                else "Recorded with is_evaluated_model=False; model pending formal team evaluation."
+            ),
+        }
+
+    def get_integration_status(self) -> dict[str, Any]:
+        """Report which AI/ML capabilities are backend-native vs pending Member 3 models."""
+        return {
+            "backend_implemented_analytics": [
+                "statistical_thresholds",
+                "historical_percentile_baselines",
+                "rolling_averages_and_rates_of_change",
+                "scikit_learn_isolation_forest",
+                "forecast_autopsy_mae_rmse_bias",
+            ],
+            "member3_external_model_hooks": {
+                "autoencoder_anomaly_detector": "interface_ready_pending_member3_model",
+                "ensemble_uncertainty_calibrator": "interface_ready_pending_member3_model",
+                "ml_hazard_classifier": "interface_ready_pending_member3_model",
+            },
+            "endpoints": {
+                "export_clean_features": "/api/v1/aiml/features/{location_id}",
+                "submit_model_output": "/api/v1/aiml/outputs",
+            },
+        }

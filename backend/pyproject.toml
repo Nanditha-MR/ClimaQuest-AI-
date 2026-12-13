@@ -1,0 +1,9 @@
+[project]
+name = "climaquest-ai-backend"
+version = "0.1.0"
+description = "ClimaQuest AI Global Weather Intelligence, Predictive Hazard Analysis & Early-Warning Backend"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
