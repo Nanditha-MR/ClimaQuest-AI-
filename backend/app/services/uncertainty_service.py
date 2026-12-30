@@ -1,20 +1,21 @@
-"""Forecast uncertainty and model disagreement analysis (strictly non-fabricated)."""
+"""Forecast uncertainty, independent multi-model disagreement, and run-revision spread."""
 
 from typing import Any
 
 import numpy as np
 from sqlalchemy.orm import Session
 
+from app.models.intelligence import ForecastVerification
 from app.models.location import Location
 from app.models.weather import ForecastRun
 from app.utils.time_utils import ensure_utc, utc_now
 
-
 SUPPORTED_VARS = ("temperature_c", "precipitation_mm", "wind_speed_kmh", "pressure_hpa")
+MIN_RECOMMENDED_INDEPENDENT_MODELS = 2
 
 
 class UncertaintyService:
-    """Computes genuine spread and agreement across multiple real forecast runs/models."""
+    """Distinguishes independent multi-model disagreement from same-model run-to-run revision spread."""
 
     def analyze_location_uncertainty(
         self,
@@ -22,32 +23,66 @@ class UncertaintyService:
         location: Location,
         variable: str = "temperature_c",
     ) -> dict[str, Any]:
-        """Compute forecast spread across distinct (source_provider, model_name, issue_time_utc) runs."""
+        """Compute spread across stored ForecastRuns, separating models from issue-time revisions."""
         runs = (
             db.query(ForecastRun)
             .filter(ForecastRun.location_id == location.id)
             .order_by(ForecastRun.valid_time_utc.asc())
             .all()
         )
-        distinct_sources = {
-            (r.source_provider, r.model_name, ensure_utc(r.issue_time_utc).isoformat())
-            for r in runs
-        }
+        independent_models = sorted({(r.source_provider, r.model_name) for r in runs})
+        distinct_issue_runs = sorted(
+            {(r.source_provider, r.model_name, ensure_utc(r.issue_time_utc).isoformat()) for r in runs}
+        )
 
-        if len(distinct_sources) < 2:
+        independent_model_count = len(independent_models)
+        issue_run_count = len(distinct_issue_runs)
+
+        # Optional earlier historical verification context (non-calibrated reference only)
+        earlier_verif = (
+            db.query(ForecastVerification)
+            .filter(
+                ForecastVerification.location_id == location.id,
+                ForecastVerification.variable == variable,
+            )
+            .order_by(ForecastVerification.verified_at_utc.desc())
+            .first()
+        )
+        historical_error_context = (
+            {
+                "source_provider": earlier_verif.source_provider,
+                "model_name": earlier_verif.model_name,
+                "lead_time_hours": earlier_verif.lead_time_hours,
+                "sample_count": earlier_verif.sample_count,
+                "historical_mae": earlier_verif.mae,
+                "historical_rmse": earlier_verif.rmse,
+                "note": "Reference historical error only; empirical spread below is not a calibrated probability interval.",
+            }
+            if earlier_verif is not None
+            else None
+        )
+
+        if issue_run_count < 2:
             return {
                 "location_id": location.id,
                 "variable": variable,
                 "analyzed_at_utc": utc_now().isoformat(),
-                "distinct_forecast_runs": len(distinct_sources),
+                "independent_model_count": independent_model_count,
+                "distinct_forecast_runs": issue_run_count,
+                "distinct_issue_runs": issue_run_count,
                 "model_disagreement_available": False,
+                "run_revision_spread_available": False,
+                "uncertainty_type": "insufficient_data",
+                "uncertainty_basis": "Fewer than 2 forecast runs stored.",
+                "minimum_recommended_members": MIN_RECOMMENDED_INDEPENDENT_MODELS,
                 "agreement_level": "insufficient_data",
                 "reason": (
-                    "At least 2 distinct forecast runs or model sources sharing valid times are required "
-                    "to compute model disagreement and spread. Only deterministic single-run data is currently stored."
+                    "At least 2 distinct forecast runs or independent models sharing valid times are required "
+                    "to compute spread. Only deterministic single-run data is currently stored."
                 ),
                 "spread_series": [],
                 "summary": None,
+                "historical_error_context": historical_error_context,
                 "separation_note": (
                     "Forecast uncertainty is tracked independently from anomaly confidence and hazard risk scores."
                 ),
@@ -88,17 +123,26 @@ class UncertaintyService:
                 }
             )
 
+        is_multi_model = independent_model_count >= MIN_RECOMMENDED_INDEPENDENT_MODELS
+
         if not spread_series:
             return {
                 "location_id": location.id,
                 "variable": variable,
                 "analyzed_at_utc": utc_now().isoformat(),
-                "distinct_forecast_runs": len(distinct_sources),
+                "independent_model_count": independent_model_count,
+                "distinct_forecast_runs": issue_run_count,
+                "distinct_issue_runs": issue_run_count,
                 "model_disagreement_available": False,
+                "run_revision_spread_available": False,
+                "uncertainty_type": "insufficient_overlap",
+                "uncertainty_basis": "Stored forecast runs do not share overlapping valid_time_utc timestamps.",
+                "minimum_recommended_members": MIN_RECOMMENDED_INDEPENDENT_MODELS,
                 "agreement_level": "insufficient_overlap",
                 "reason": "Multiple forecast runs exist, but they do not yet share overlapping valid times.",
                 "spread_series": [],
                 "summary": None,
+                "historical_error_context": historical_error_context,
                 "separation_note": (
                     "Forecast uncertainty is tracked independently from anomaly confidence and hazard risk scores."
                 ),
@@ -112,12 +156,31 @@ class UncertaintyService:
         else:
             agreement = "high" if mean_std < 4.0 else ("moderate" if mean_std < 10.0 else "low")
 
+        if is_multi_model:
+            u_type = "independent_multi_model_disagreement"
+            u_basis = (
+                f"Computed across {independent_model_count} independent forecast models "
+                f"({issue_run_count} total runs). Empirical spread is not a calibrated probability interval."
+            )
+        else:
+            u_type = "run_to_run_revision_spread"
+            u_basis = (
+                f"Only 1 independent model ({independent_models[0][0]}/{independent_models[0][1]}) is stored; "
+                f"spread reflects {issue_run_count} lagged issue-time revisions, NOT independent multi-model disagreement."
+            )
+
         return {
             "location_id": location.id,
             "variable": variable,
             "analyzed_at_utc": utc_now().isoformat(),
-            "distinct_forecast_runs": len(distinct_sources),
-            "model_disagreement_available": True,
+            "independent_model_count": independent_model_count,
+            "distinct_forecast_runs": issue_run_count,
+            "distinct_issue_runs": issue_run_count,
+            "model_disagreement_available": is_multi_model,
+            "run_revision_spread_available": True,
+            "uncertainty_type": u_type,
+            "uncertainty_basis": u_basis,
+            "minimum_recommended_members": MIN_RECOMMENDED_INDEPENDENT_MODELS,
             "agreement_level": agreement,
             "reason": None,
             "summary": {
@@ -126,6 +189,7 @@ class UncertaintyService:
                 "max_range": round(float(np.max(ranges)), 3),
             },
             "spread_series": spread_series,
+            "historical_error_context": historical_error_context,
             "separation_note": (
                 "Forecast uncertainty is tracked independently from anomaly confidence and hazard risk scores."
             ),

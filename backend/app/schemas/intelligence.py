@@ -20,6 +20,9 @@ class AnomalyOut(BaseModel):
     deviation_value: float
     variables: list[str]
     historical_context: dict[str, Any]
+    top_contributing_features: list[dict[str, Any]] | None = None
+    anomaly_strength: float | None = None
+    score_type: str | None = None
     detection_method: str
     confidence: float
     explanation: str
@@ -89,6 +92,9 @@ class HazardDashboardOut(BaseModel):
     location_name: str
     assessed_at_utc: datetime
     analytical_assessments: list[HazardAssessmentOut]
+    observed_assessments: list[HazardAssessmentOut] = Field(default_factory=list)
+    forecast_assessments: list[HazardAssessmentOut] = Field(default_factory=list)
+    window_separation: dict[str, Any] | None = None
     official_advisories: dict[str, Any]
     distinction_notice: str
 
@@ -102,7 +108,7 @@ class AutopsyRequest(BaseModel):
         pattern="^(temperature_c|precipitation_mm|wind_speed_kmh)$",
     )
     past_days: int = Field(default=5, ge=1, le=30)
-    lead_day: int = Field(default=1, ge=1, le=2)
+    lead_day: int = Field(default=1, ge=1, le=3)
 
 
 class AutopsyResponse(BaseModel):
@@ -113,11 +119,17 @@ class AutopsyResponse(BaseModel):
     unit: str
     source_provider: str
     model_name: str
+    reference_data_category: str | None = None
     lead_time_hours: float
     sample_count: int
+    pending_future_count: int = 0
+    unavailable_count: int = 0
     mae: float
     rmse: float
     bias: float
+    mape: float | None = None
+    mape_note: str | None = None
+    lead_time_breakdown: dict[str, Any] | None = None
     explanation: str
     limitations: str
     aligned_series: list[dict[str, Any]]

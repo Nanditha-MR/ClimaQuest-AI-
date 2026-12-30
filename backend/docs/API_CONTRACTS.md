@@ -129,3 +129,23 @@ Content-Type: application/json
   "explanation": "Autoencoder reconstruction error exceeded 99th percentile on held-out validation split."
 }
 ```
+
+
+---
+
+## Priority 2–5 Additional Endpoints
+
+### `GET /api/v1/aiml/status`
+Returns implemented analytics list, Tabular Autoencoder training/evaluation/inference status (`autoencoder_latest.meta.json`), and Member 3 hook readiness.
+
+### `GET /api/v1/hazards/backtest/{location_id}?window_hours=72&max_windows=12`
+Chronological replay of hazard scores across `historical_reanalysis` windows using strictly preceding baselines.
+
+### `GET /api/v1/autopsy/multi-lead/{location_id}?variable=temperature_c&past_days=7`
+Compares 24h, 48h, and 72h previous runs alongside local archive lead-time buckets (`0-24h`, `24-48h`, `48-72h`, `72+h`).
+
+### `GET /api/v1/cv/status`
+Reports CPU U-Net artifact availability (`model_available`, `model_trained`, `artifact_version`, `evaluation_metrics`, `inference_device`, `georeferencing_supported`).
+
+### `POST /api/v1/cv/analyze`
+Multipart `file` (`.npz`, `.npy`, `.png`) + optional `location_id`, `event_uid`, `timestamp_utc`, `min_lat`, `min_lon`, `max_lat`, `max_lon`. Returns `503 model_unavailable` when no trained artifact is present in `backend/artifacts/cv/`.

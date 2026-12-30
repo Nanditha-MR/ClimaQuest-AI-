@@ -135,16 +135,16 @@ class OpenMeteoProvider(BaseWeatherProvider):
         forecast_days: int = 1,
         db: Session | None = None,
     ) -> dict[str, Any]:
-        """Fetch previous forecast runs (day-1 and day-2 lead forecasts vs day-0 reference)."""
+        """Fetch previous forecast runs (day-1, day-2, and day-3 lead forecasts vs day-0 reference)."""
         return self.get_json(
             self.PREVIOUS_RUNS_URL,
             params={
                 "latitude": latitude,
                 "longitude": longitude,
                 "hourly": (
-                    "temperature_2m,temperature_2m_previous_day1,temperature_2m_previous_day2,"
-                    "precipitation,precipitation_previous_day1,precipitation_previous_day2,"
-                    "wind_speed_10m,wind_speed_10m_previous_day1"
+                    "temperature_2m,temperature_2m_previous_day1,temperature_2m_previous_day2,temperature_2m_previous_day3,"
+                    "precipitation,precipitation_previous_day1,precipitation_previous_day2,precipitation_previous_day3,"
+                    "wind_speed_10m,wind_speed_10m_previous_day1,wind_speed_10m_previous_day2,wind_speed_10m_previous_day3"
                 ),
                 "past_days": past_days,
                 "forecast_days": forecast_days,

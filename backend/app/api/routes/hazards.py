@@ -61,6 +61,23 @@ def list_hazard_assessments(
     ]
 
 
+@router.get("/hazards/backtest/{location_id}")
+def backtest_location_hazards(
+    location_id: int,
+    window_hours: int = Query(default=72, ge=24, le=168),
+    max_windows: int = Query(default=12, ge=1, le=24),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Replay chronological historical reanalysis hazard scores with strict preceding baselines."""
+    loc = _location_service.get_location(db, location_id)
+    return _hazard_service.backtest_historical_window(
+        db=db,
+        location=loc,
+        window_hours=window_hours,
+        max_windows=max_windows,
+    )
+
+
 @router.post("/scenarios/run", response_model=ScenarioResponse)
 def run_scenario_explorer(
     payload: ScenarioRequest,

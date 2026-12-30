@@ -6,6 +6,7 @@ import uuid
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import NotFoundError
+from app.ml.autoencoder import DEFAULT_ARTIFACT_DIR, load_autoencoder_artifact
 from app.models.intelligence import AnomalyEvent
 from app.models.location import Location
 from app.models.weather import WeatherRecord
@@ -99,17 +100,46 @@ class AIMLBridgeService:
         }
 
     def get_integration_status(self) -> dict[str, Any]:
-        """Report which AI/ML capabilities are backend-native vs pending Member 3 models."""
+        """Report implemented, trained, evaluated, and inference-ready ML states honestly."""
+        loaded = load_autoencoder_artifact(artifact_dir=DEFAULT_ARTIFACT_DIR, stem="autoencoder_latest")
+        if loaded is not None:
+            _, meta = loaded
+            ae_status = {
+                "implemented": True,
+                "trained": True,
+                "evaluated": bool(meta.get("is_evaluated_on_held_out_test", False)),
+                "available_for_inference": True,
+                "model_name": meta.get("model_name"),
+                "model_version": meta.get("model_version"),
+                "trained_at_utc": meta.get("trained_at_utc"),
+                "feature_names": meta.get("feature_names"),
+                "training_samples": meta.get("training_samples"),
+                "validation_samples": meta.get("validation_samples"),
+                "test_samples": meta.get("test_samples"),
+                "selected_threshold": meta.get("selected_threshold"),
+                "validation_metrics": meta.get("validation_metrics"),
+                "test_metrics": meta.get("test_metrics"),
+            }
+        else:
+            ae_status = {
+                "implemented": True,
+                "trained": False,
+                "evaluated": False,
+                "available_for_inference": False,
+                "reason": "No trained autoencoder artifact found; run scripts/train_autoencoder.py.",
+            }
+
         return {
             "backend_implemented_analytics": [
                 "statistical_thresholds",
                 "historical_percentile_baselines",
                 "rolling_averages_and_rates_of_change",
                 "scikit_learn_isolation_forest",
+                "tabular_reconstruction_autoencoder",
                 "forecast_autopsy_mae_rmse_bias",
             ],
+            "autoencoder_model": ae_status,
             "member3_external_model_hooks": {
-                "autoencoder_anomaly_detector": "interface_ready_pending_member3_model",
                 "ensemble_uncertainty_calibrator": "interface_ready_pending_member3_model",
                 "ml_hazard_classifier": "interface_ready_pending_member3_model",
             },

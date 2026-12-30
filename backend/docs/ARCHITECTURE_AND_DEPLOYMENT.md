@@ -40,4 +40,4 @@ docker compose up --build -d
 - Direct `NOAA CDO`, `NASA Earthdata` binary granules, and `Copernicus ERA5 CDS` downloads require real tokens in `.env`.
 - `NOAA NWS` covers US territories only; `GDACS` is supplementary global monitoring (not an official national warning replacement).
 - `MeteoAlarm` and `WMO CAP` appear in the warning registry (`GET /api/v1/warnings/sources`) pending regional feed parsers.
-- Member 2 CV model weights and Member 3 deep-learning models (e.g., Autoencoders) are external; the backend provides tested ingestion and feature-export contracts.
+- Tabular Autoencoder (`backend/artifacts/models/autoencoder_latest.joblib`) is trained and evaluated chronologically; Priority 5 SEVIR 2-channel U-Net (`backend/app/cv/`) awaits Colab GPU training weights in `backend/artifacts/cv/`, while Member 2's Engine 1 (`computer-vision/`) ingests detections via `POST /api/v1/cv/detections`.

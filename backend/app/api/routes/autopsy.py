@@ -35,7 +35,7 @@ def _serialize_alert(a: AlertRecord) -> AlertOut:
 
 @router.post("/autopsy/run", response_model=AutopsyResponse)
 def run_forecast_autopsy(payload: AutopsyRequest, db: Session = Depends(get_db)) -> dict:
-    """Compare past forecasts against matching valid-time observations (MAE, RMSE, bias)."""
+    """Compare past forecasts against matching valid-time observations (MAE, RMSE, bias, MAPE)."""
     loc = _location_service.get_location(db, payload.location_id)
     return _autopsy_service.run_autopsy(
         db=db,
@@ -43,6 +43,26 @@ def run_forecast_autopsy(payload: AutopsyRequest, db: Session = Depends(get_db))
         variable=payload.variable,
         past_days=payload.past_days,
         lead_day=payload.lead_day,
+    )
+
+
+@router.get("/autopsy/multi-lead/{location_id}")
+def get_multi_lead_comparison(
+    location_id: int,
+    variable: str = Query(
+        default="temperature_c",
+        pattern="^(temperature_c|precipitation_mm|wind_speed_kmh)$",
+    ),
+    past_days: int = Query(default=7, ge=1, le=30),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Compare 24h, 48h, and 72h forecast leads side-by-side plus local lead-bucket breakdown."""
+    loc = _location_service.get_location(db, location_id)
+    return _autopsy_service.run_multi_lead_comparison(
+        db=db,
+        location=loc,
+        variable=variable,
+        past_days=past_days,
     )
 
 

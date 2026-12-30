@@ -14,6 +14,14 @@ climaquest.db
 climaquest.db-shm
 climaquest.db-wal
 
+artifacts/
+data/sevir_pilot/
+*.joblib
+*.pt
+*.pth
+*.onnx
+*.h5
+
 *.log
 .DS_Store
 .idea/
