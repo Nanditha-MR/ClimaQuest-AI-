@@ -55,10 +55,13 @@ class LiveMonitorResponse(BaseModel):
     """Latest available weather conditions with strict observation vs model distinction."""
 
     mode: str = "live_monitor"
+    data_status: str | None = None
+    degraded_reason: str | None = None
     location: LocationOut
     latest_provider_conditions: dict[str, Any] | None
     attribution: SourceAttribution
     recent_24h_series: list[WeatherPointOut]
+    secondary_daily_series: list[dict[str, Any]] | None = None
     observation_distinction_note: str
 
 
@@ -66,6 +69,8 @@ class ForecastExplorerResponse(BaseModel):
     """Hourly and daily model forecasts with issue_time/valid_time tracking."""
 
     mode: str = "forecast_explorer"
+    data_status: str | None = None
+    degraded_reason: str | None = None
     location: LocationOut
     issue_time_utc: datetime
     forecast_days: int

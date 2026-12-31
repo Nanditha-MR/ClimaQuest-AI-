@@ -27,7 +27,25 @@ export function LiveMonitorPage() {
   const data = query.data;
   const cur = data?.latest_provider_conditions;
   const series = data?.recent_24h_series ?? [];
+  const secondaryDaily = (data as { secondary_daily_series?: Array<Record<string, unknown>> } | undefined)?.secondary_daily_series ?? [];
   const dataStatus = (data as { data_status?: string } | undefined)?.data_status;
+  const usingDelayedDaily = series.length === 0 && secondaryDaily.length > 0;
+  const chartPoints = usingDelayedDaily
+    ? secondaryDaily.map((d) => ({
+        time: String(d.date ?? ''),
+        temp: convertTemp((d.temperature_c as number | null) ?? null, tempUnit),
+        wind: convertWind((d.wind_speed_kmh as number | null) ?? null, windUnit),
+        humidity: (d.humidity_pct as number | null) ?? null,
+        pressure: null as number | null,
+      }))
+    : series.map((p) => ({
+        time: p.timestamp_utc || '',
+        temp: convertTemp(p.temperature_c, tempUnit),
+        wind: convertWind(p.wind_speed_kmh, windUnit),
+        humidity: p.humidity_pct ?? null,
+        pressure: p.pressure_hpa ?? null,
+      }));
+  const chartSuffix = usingDelayedDaily ? 'Delayed NASA POWER Daily' : 'Recent 24h';
 
   if (query.isError || !data) {
     return (
@@ -174,28 +192,28 @@ export function LiveMonitorPage() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <MetricLineChart
-          title="Temperature (Recent 24h)"
+          title={`Temperature (${chartSuffix})`}
           unit={`°${tempUnit}`}
           color="#28D7F2"
-          data={series.map((p) => ({ time: p.timestamp_utc || '', value: convertTemp(p.temperature_c, tempUnit) }))}
+          data={chartPoints.map((p) => ({ time: p.time, value: p.temp }))}
         />
         <MetricLineChart
-          title="Wind Speed (Recent 24h)"
+          title={`Wind Speed (${chartSuffix})`}
           unit={windLabel(windUnit)}
           color="#22D6B2"
-          data={series.map((p) => ({ time: p.timestamp_utc || '', value: convertWind(p.wind_speed_kmh, windUnit) }))}
+          data={chartPoints.map((p) => ({ time: p.time, value: p.wind }))}
         />
         <MetricLineChart
-          title="Humidity (Recent 24h)"
+          title={`Humidity (${chartSuffix})`}
           unit="%"
           color="#438BFF"
-          data={series.map((p) => ({ time: p.timestamp_utc || '', value: p.humidity_pct ?? null }))}
+          data={chartPoints.map((p) => ({ time: p.time, value: p.humidity }))}
         />
         <MetricLineChart
-          title="Pressure (Recent 24h)"
+          title={`Pressure (${chartSuffix})`}
           unit="hPa"
           color="#FFB547"
-          data={series.map((p) => ({ time: p.timestamp_utc || '', value: p.pressure_hpa ?? null }))}
+          data={chartPoints.map((p) => ({ time: p.time, value: p.pressure }))}
         />
       </div>
     </motion.div>

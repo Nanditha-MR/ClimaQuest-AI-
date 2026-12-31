@@ -165,17 +165,28 @@ export function OverviewPage() {
   );
   const cvPolygons = (cvDetectionsQuery.data ?? []).filter((d) => d.region_geojson != null);
 
+  const secondaryDaily = ((live as { secondary_daily_series?: Array<Record<string, unknown>> } | undefined)?.secondary_daily_series ?? []);
+  const usingDelayedSecondary = timelineMode === 'recent_observed' && series.length === 0 && secondaryDaily.length > 0;
+
   const activeTimeline =
     timelineMode === 'recent_observed'
-      ? series.map((p) => ({
-          time: p.timestamp_utc || '',
-          temp: convertTemp(p.temperature_c, tempUnit),
-          wind: convertWind(p.wind_speed_kmh, windUnit),
-          precip: p.precipitation_mm ?? null,
-          pressure: p.pressure_hpa ?? null,
-        }))
+      ? series.length > 0
+        ? series.map((p) => ({
+            time: p.timestamp_utc || '',
+            temp: convertTemp(p.temperature_c, tempUnit),
+            wind: convertWind(p.wind_speed_kmh, windUnit),
+            precip: p.precipitation_mm ?? null,
+            pressure: p.pressure_hpa ?? null,
+          }))
+        : secondaryDaily.map((d) => ({
+            time: String(d.date ?? ''),
+            temp: convertTemp((d.temperature_c as number | null) ?? null, tempUnit),
+            wind: convertWind((d.wind_speed_kmh as number | null) ?? null, windUnit),
+            precip: (d.precipitation_mm as number | null) ?? null,
+            pressure: null as number | null,
+          }))
       : forecastHourly.slice(0, 24).map((p) => ({
-          time: String(p.timestamp_utc ?? ''),
+          time: String(p.valid_time_utc ?? p.timestamp_utc ?? ''),
           temp: convertTemp(p.temperature_c as number | null, tempUnit),
           wind: convertWind(p.wind_speed_kmh as number | null, windUnit),
           precip: (p.precipitation_mm as number | null) ?? null,
@@ -616,6 +627,11 @@ export function OverviewPage() {
                 <ShieldCheck className="h-4 w-4 text-[#42D6C3]" />
                 <h2 className="text-sm font-semibold text-[#F3FAFA]">
                   Atmospheric Evolution &amp; Operational Trends
+                  {usingDelayedSecondary && (
+                    <span className="ml-2 rounded border border-[#E6B566]/40 bg-[#E6B566]/10 px-2 py-0.5 text-[10px] font-medium text-[#E6B566]">
+                      Delayed NASA POWER Daily
+                    </span>
+                  )}
                 </h2>
               </div>
               <div className="flex rounded-lg border border-[#1B3438] bg-[#030609] p-0.5 text-[11px]">
