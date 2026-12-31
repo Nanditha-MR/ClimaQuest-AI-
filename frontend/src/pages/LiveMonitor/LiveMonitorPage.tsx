@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import { Cloud, CloudRain, Droplets, Gauge, RefreshCw, Thermometer, Wind } from 'lucide-react';
 import { MetricLineChart } from '../../components/charts/MetricLineChart';
-import { EmptyState, ErrorState, LoadingState, NoticeBanner, PageHeader, StatCard, TelemetryRingGauge } from '../../components/common/UI';
+import { EmptyState, LoadingState, NoticeBanner, PageHeader, StatCard, TelemetryRingGauge } from '../../components/common/UI';
 import { AnimatedWeatherGlyph } from '../../components/weather/AnimatedWeatherGlyph';
 import { cqApi } from '../../services/endpoints/climaquest';
 import { useAppStore } from '../../store/appStore';
@@ -23,11 +23,35 @@ export function LiveMonitorPage() {
     return <EmptyState title="Select a location" description="Choose or search a global location to start live monitoring." />;
   }
   if (query.isLoading) return <LoadingState label="Fetching latest available provider conditions..." />;
-  if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
 
-  const data = query.data!;
-  const cur = data.latest_provider_conditions;
-  const series = data.recent_24h_series;
+  const data = query.data;
+  const cur = data?.latest_provider_conditions;
+  const series = data?.recent_24h_series ?? [];
+  const dataStatus = (data as { data_status?: string } | undefined)?.data_status;
+
+  if (query.isError || !data) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Live Monitor"
+          subtitle="Upstream weather provider is temporarily rate-limited or unavailable."
+          actions={
+            <button onClick={() => void query.refetch()} className="cq-btn-primary inline-flex items-center gap-2">
+              <RefreshCw className={`h-4 w-4 ${query.isFetching ? 'animate-spin' : ''}`} />
+              Retry Provider
+            </button>
+          }
+        />
+        <NoticeBanner tone="warning" title="Weather Provider Temporarily Unavailable">
+          Open-Meteo is currently rate-limiting requests and no cached live/delayed observations are available yet for this location. No weather values have been fabricated.
+        </NoticeBanner>
+        <EmptyState
+          title="No live or cached observations available"
+          description="Try retrying in a moment or inspect Historical Explorer, Hazard Analysis, or Anomaly Intelligence."
+        />
+      </div>
+    );
+  }
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
@@ -55,7 +79,11 @@ export function LiveMonitorPage() {
             <div>
               <div className="inline-flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-cq-teal">
                 <span className="cq-live-dot" />
-                Live Provider Analysis
+                {dataStatus === 'delayed_fallback'
+                  ? 'Delayed NASA POWER Fallback'
+                  : dataStatus === 'cached_degraded' || dataStatus === 'stale_cache'
+                  ? 'Cached Provider Analysis'
+                  : 'Live Provider Analysis'}
               </div>
               <div className="mt-1 text-4xl font-bold tracking-tight text-cq-text tabular-nums">
                 {formatTemp(cur?.temperature_c, tempUnit)}

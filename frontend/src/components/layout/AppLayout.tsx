@@ -73,7 +73,9 @@ export function AppLayout() {
   });
 
   useEffect(() => {
-    if (selectedLocationId === null && locations.length > 0) {
+    if (locations.length === 0) return;
+    const exists = selectedLocationId !== null && locations.some((l) => l.id === selectedLocationId);
+    if (!exists) {
       setSelectedLocationId(locations[0].id);
     }
   }, [locations, selectedLocationId, setSelectedLocationId]);

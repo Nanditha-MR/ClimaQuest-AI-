@@ -91,31 +91,36 @@ export function OverviewPage() {
     staleTime: 60_000,
   });
 
+  const locations = locationsQuery.data ?? [];
+  const locationIds = locations.map((l) => l.id);
+  const activeLoc = locations.find((l) => l.id === selectedLocationId) || locations[0] || null;
+  const effectiveLocationId = activeLoc?.id ?? null;
+
   const liveQuery = useQuery({
-    queryKey: ['live-monitor', selectedLocationId],
-    queryFn: () => cqApi.liveMonitor(selectedLocationId!),
-    enabled: selectedLocationId !== null,
+    queryKey: ['live-monitor', effectiveLocationId],
+    queryFn: () => cqApi.liveMonitor(effectiveLocationId!),
+    enabled: effectiveLocationId !== null,
     staleTime: 60_000,
     retry: 1,
   });
 
   const forecastQuery = useQuery({
-    queryKey: ['forecast', selectedLocationId, 5],
-    queryFn: () => cqApi.forecastExplorer(selectedLocationId!, 5),
-    enabled: selectedLocationId !== null,
+    queryKey: ['forecast', effectiveLocationId, 5],
+    queryFn: () => cqApi.forecastExplorer(effectiveLocationId!, 5),
+    enabled: effectiveLocationId !== null,
     staleTime: 120_000,
     retry: 1,
   });
 
   const hazardsQuery = useQuery({
-    queryKey: ['hazards', selectedLocationId],
-    queryFn: () => cqApi.listHazards(selectedLocationId ?? undefined),
+    queryKey: ['hazards', effectiveLocationId],
+    queryFn: () => cqApi.listHazards(effectiveLocationId ?? undefined),
     staleTime: 60_000,
   });
 
   const alertsQuery = useQuery({
-    queryKey: ['alerts', selectedLocationId],
-    queryFn: () => cqApi.listAlerts(selectedLocationId ?? undefined, true),
+    queryKey: ['alerts', effectiveLocationId],
+    queryFn: () => cqApi.listAlerts(effectiveLocationId ?? undefined, true),
     staleTime: 60_000,
   });
 
@@ -130,9 +135,6 @@ export function OverviewPage() {
     queryFn: () => cqApi.listCvDetections(),
     staleTime: 120_000,
   });
-
-  const locations = locationsQuery.data ?? [];
-  const locationIds = locations.map((l) => l.id);
 
   const compareQuery = useQuery({
     queryKey: ['overview-map-layer', locationIds.join(',')],
@@ -157,7 +159,6 @@ export function OverviewPage() {
   const onlineProviders = overview.provider_summary.filter((p) => p.status === 'online' || p.status === 'ready').length;
   const anomalyLocationIds = Array.from(new Set(overview.recent_anomalies.map((a) => a.location_id)));
   const anomalySet = new Set(anomalyLocationIds);
-  const activeLoc = locations.find((l) => l.id === selectedLocationId) || locations[0] || null;
   const mapCenter: [number, number] = activeLoc ? [activeLoc.latitude, activeLoc.longitude] : [20, 10];
   const conditionsByLoc = new Map<number, WeatherConditions | null>(
     (compareQuery.data?.items ?? []).map((item) => [item.location.id, item.latest_conditions])

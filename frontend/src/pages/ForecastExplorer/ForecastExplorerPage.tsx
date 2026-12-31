@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { MetricLineChart } from '../../components/charts/MetricLineChart';
-import { EmptyState, ErrorState, LoadingState, NoticeBanner, PageHeader, StatCard } from '../../components/common/UI';
+import { EmptyState, LoadingState, NoticeBanner, PageHeader, StatCard } from '../../components/common/UI';
 import { cqApi } from '../../services/endpoints/climaquest';
 import { useAppStore } from '../../store/appStore';
 import { formatShortHour, formatTimestamp } from '../../utils/format';
@@ -58,7 +58,15 @@ export function ForecastExplorerPage() {
       {forecastQuery.isLoading ? (
         <LoadingState label="Fetching model forecast..." />
       ) : forecastQuery.isError ? (
-        <ErrorState error={forecastQuery.error} onRetry={() => void forecastQuery.refetch()} />
+        <div className="space-y-4">
+          <NoticeBanner tone="warning" title="Forecast Provider Temporarily Unavailable">
+            Upstream Open-Meteo is currently rate-limiting requests and no archived forecast run is available for this location. No forecast values have been fabricated.
+          </NoticeBanner>
+          <EmptyState
+            title="Forecast temporarily unavailable"
+            description="Click retry once the provider rate limit clears."
+          />
+        </div>
       ) : data ? (
         <>
           <NoticeBanner tone="info" title="Model Forecast">

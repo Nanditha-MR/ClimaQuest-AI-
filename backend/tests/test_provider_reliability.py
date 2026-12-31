@@ -13,6 +13,7 @@ from app.db.base import Base
 from app.models.location import Location
 from app.models.weather import ApiCache, WeatherRecord
 from app.providers.base import BaseWeatherProvider, clear_provider_cooldowns
+from app.providers.nasa import NASAPowerProvider
 from app.providers.open_meteo import OpenMeteoProvider
 from app.services.weather_service import WeatherService
 from app.utils.time_utils import utc_now
@@ -128,7 +129,9 @@ def test_live_monitor_degraded_fallback_never_uses_historical_reanalysis(db_sess
     failing_client = _SequenceMockClient([httpx.Response(429, headers={"Retry-After": "30"}, request=req)])
     om = OpenMeteoProvider(http_client=failing_client)
     om.provider_key = "open-meteo-test-live-fallback"
-    svc = WeatherService(open_meteo=om)
+    failing_nasa = NASAPowerProvider(http_client=failing_client)
+    failing_nasa.provider_key = "nasa-power-test-failing"
+    svc = WeatherService(open_meteo=om, nasa_power=failing_nasa)
 
     with patch("app.providers.base.time.sleep"):
         with pytest.raises(ProviderUnavailableError):
@@ -154,3 +157,47 @@ def test_live_monitor_degraded_fallback_never_uses_historical_reanalysis(db_sess
     assert res["data_status"] == "cached_degraded"
     assert res["latest_provider_conditions"]["temperature_c"] == 28.2
     assert len(res["recent_24h_series"]) == 1
+
+
+def test_live_monitor_nasa_power_delayed_fallback_when_empty_cache(db_session):
+    loc = Location(
+        name="Bengaluru",
+        country="India",
+        latitude=12.9716,
+        longitude=77.5946,
+        timezone="Asia/Kolkata",
+    )
+    db_session.add(loc)
+    db_session.commit()
+    db_session.refresh(loc)
+
+    om_req = httpx.Request("GET", "https://api.open-meteo.com/v1/forecast")
+    failing_om = _SequenceMockClient([httpx.Response(429, headers={"Retry-After": "30"}, request=om_req)])
+    om = OpenMeteoProvider(http_client=failing_om)
+    om.provider_key = "open-meteo-test-nasa-fallback"
+
+    nasa_req = httpx.Request("GET", "https://power.larc.nasa.gov/api/temporal/daily/point")
+    nasa_payload = {
+        "properties": {
+            "parameter": {
+                "T2M": {"20261229": 24.5},
+                "PRECTOTCORR": {"20261229": 0.4},
+                "WS10M": {"20261229": 3.0},
+                "RH2M": {"20261229": 58.0},
+            }
+        }
+    }
+    nasa_client = _SequenceMockClient([httpx.Response(200, json=nasa_payload, request=nasa_req)])
+    nasa = NASAPowerProvider(http_client=nasa_client)
+    nasa.provider_key = "nasa-power-test-ok"
+
+    svc = WeatherService(open_meteo=om, nasa_power=nasa)
+    with patch("app.providers.base.time.sleep"):
+        res = svc.get_live_monitor(db_session, loc)
+
+    assert res["data_status"] == "delayed_fallback"
+    assert res["attribution"].provider == "nasa-power"
+    assert res["attribution"].data_category == "delayed_satellite_meteorology"
+    assert res["latest_provider_conditions"]["temperature_c"] == 24.5
+    assert res["latest_provider_conditions"]["pressure_hpa"] is None
+    assert res["recent_24h_series"] == []

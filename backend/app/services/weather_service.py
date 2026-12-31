@@ -16,6 +16,7 @@ from app.pipeline.features import (
     engineer_time_series_features,
     records_to_dataframe,
 )
+from app.providers.nasa import NASAPowerProvider
 from app.providers.open_meteo import OpenMeteoProvider
 from app.schemas.common import SourceAttribution
 from app.utils.time_utils import ensure_utc, parse_iso_utc, utc_now, validate_date_range
@@ -25,8 +26,13 @@ from app.utils.units import CANONICAL_UNITS
 class WeatherService:
     """Orchestrates weather retrieval, processing pipeline, DB persistence, and Explorer APIs."""
 
-    def __init__(self, open_meteo: OpenMeteoProvider | None = None) -> None:
+    def __init__(
+        self,
+        open_meteo: OpenMeteoProvider | None = None,
+        nasa_power: NASAPowerProvider | None = None,
+    ) -> None:
         self.open_meteo = open_meteo or OpenMeteoProvider()
+        self.nasa_power = nasa_power or NASAPowerProvider()
 
     def _upsert_weather_records(
         self,
@@ -266,6 +272,65 @@ class WeatherService:
                 .all()
             )
             if not stored_rows:
+                # Secondary fallback: NASA POWER daily satellite/reanalysis (explicitly labeled delayed, never live)
+                try:
+                    end_d = utc_now().date()
+                    start_d = end_d - timedelta(days=10)
+                    nasa_res = self.nasa_power.fetch_daily_meteorology(
+                        latitude=location.latitude,
+                        longitude=location.longitude,
+                        start_date=start_d,
+                        end_date=end_d,
+                        db=db,
+                    )
+                    valid_records = [
+                        r
+                        for r in (nasa_res.get("records") or [])
+                        if r.get("temperature_c") is not None
+                        or r.get("precipitation_mm") is not None
+                        or r.get("wind_speed_kmh") is not None
+                    ]
+                    if valid_records:
+                        latest_nasa = valid_records[-1]
+                        latest_ts = parse_iso_utc(f"{latest_nasa['date']}T00:00:00Z")
+                        return {
+                            "mode": "live_monitor",
+                            "data_status": "delayed_fallback",
+                            "degraded_reason": str(exc),
+                            "location": location,
+                            "latest_provider_conditions": {
+                                "timestamp_utc": ensure_utc(latest_ts).isoformat(),
+                                "temperature_c": latest_nasa.get("temperature_c"),
+                                "apparent_temperature_c": None,
+                                "humidity_pct": latest_nasa.get("humidity_pct"),
+                                "precipitation_mm": latest_nasa.get("precipitation_mm"),
+                                "rain_mm": latest_nasa.get("precipitation_mm"),
+                                "wind_speed_kmh": latest_nasa.get("wind_speed_kmh"),
+                                "wind_gusts_kmh": None,
+                                "wind_direction_deg": None,
+                                "pressure_hpa": None,
+                                "cloud_cover_pct": None,
+                                "weather_code": None,
+                            },
+                            "attribution": SourceAttribution(
+                                provider="nasa-power",
+                                data_category="delayed_satellite_meteorology",
+                                fetched_at_utc=utc_now(),
+                                units=CANONICAL_UNITS,
+                                notes=(
+                                    "Delayed NASA POWER daily satellite meteorology fallback (1-7 day lag) "
+                                    "served because Open-Meteo is rate-limited/unavailable. Not live weather."
+                                ),
+                            ),
+                            "recent_24h_series": [],
+                            "secondary_daily_series": valid_records,
+                            "observation_distinction_note": (
+                                "Delayed NASA POWER daily satellite meteorology (not live weather) "
+                                "displayed because Open-Meteo is temporarily unavailable."
+                            ),
+                        }
+                except ProviderUnavailableError:
+                    pass
                 raise exc
 
             ordered = list(reversed(stored_rows))
