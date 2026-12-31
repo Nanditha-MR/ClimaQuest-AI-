@@ -183,7 +183,7 @@ export function OverviewPage() {
             temp: convertTemp((d.temperature_c as number | null) ?? null, tempUnit),
             wind: convertWind((d.wind_speed_kmh as number | null) ?? null, windUnit),
             precip: (d.precipitation_mm as number | null) ?? null,
-            pressure: null as number | null,
+            pressure: (d.pressure_hpa as number | null) ?? null,
           }))
       : forecastHourly.slice(0, 24).map((p) => ({
           time: String(p.valid_time_utc ?? p.timestamp_utc ?? ''),

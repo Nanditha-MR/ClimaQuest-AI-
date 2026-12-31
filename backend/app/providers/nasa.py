@@ -29,11 +29,11 @@ class NASAPowerProvider(BaseWeatherProvider):
         end_date: date,
         db: Session | None = None,
     ) -> dict[str, Any]:
-        """Fetch daily T2M, PRECTOTCORR, WS10M, RH2M from NASA POWER."""
+        """Fetch daily T2M, PRECTOTCORR, WS10M, RH2M, PS from NASA POWER."""
         payload = self.get_json(
             self.DAILY_URL,
             params={
-                "parameters": "T2M,PRECTOTCORR,WS10M,RH2M",
+                "parameters": "T2M,PRECTOTCORR,WS10M,RH2M,PS",
                 "community": "RE",
                 "longitude": longitude,
                 "latitude": latitude,
@@ -49,6 +49,7 @@ class NASAPowerProvider(BaseWeatherProvider):
         records = []
         for day_key in dates:
             ws_ms = self._clean_fill(params_block.get("WS10M", {}).get(day_key))
+            ps_kpa = self._clean_fill(params_block.get("PS", {}).get(day_key))
             records.append(
                 {
                     "date": f"{day_key[:4]}-{day_key[4:6]}-{day_key[6:8]}",
@@ -56,6 +57,7 @@ class NASAPowerProvider(BaseWeatherProvider):
                     "precipitation_mm": self._clean_fill(params_block.get("PRECTOTCORR", {}).get(day_key)),
                     "wind_speed_kmh": round(ws_ms * 3.6, 3) if ws_ms is not None else None,
                     "humidity_pct": self._clean_fill(params_block.get("RH2M", {}).get(day_key)),
+                    "pressure_hpa": round(ps_kpa * 10.0, 2) if ps_kpa is not None else None,
                 }
             )
         return {

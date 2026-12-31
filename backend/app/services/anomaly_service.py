@@ -10,7 +10,7 @@ from sklearn.ensemble import IsolationForest
 from sklearn.preprocessing import StandardScaler
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import InsufficientDataError
+from app.core.exceptions import InsufficientDataError, ProviderUnavailableError
 from app.ml.autoencoder import DEFAULT_ARTIFACT_DIR, load_autoencoder_artifact
 from app.models.intelligence import AnomalyEvent, StormDNAProfile
 from app.models.location import Location
@@ -20,8 +20,10 @@ from app.pipeline.features import (
     engineer_time_series_features,
     records_to_dataframe,
 )
+from app.providers.met_no import METNoProvider
+from app.providers.nasa import NASAPowerProvider
 from app.providers.open_meteo import OpenMeteoProvider
-from app.utils.time_utils import utc_now
+from app.utils.time_utils import parse_iso_utc, utc_now
 
 MIN_ISOLATION_FOREST_TRAIN_ROWS = 48
 MIN_ISOLATION_FOREST_EVAL_ROWS = 24
@@ -62,23 +64,67 @@ class AnomalyService:
         baseline_end = today - timedelta(days=3)
         baseline_start = baseline_end - timedelta(days=baseline_days)
 
-        hist_payload = self.open_meteo.fetch_historical(
-            latitude=location.latitude,
-            longitude=location.longitude,
-            start_date=baseline_start,
-            end_date=baseline_end,
-            db=db,
-        )
-        hist_rows, _ = normalize_open_meteo_hourly(hist_payload, source_provider="open-meteo-archive")
+        try:
+            hist_payload = self.open_meteo.fetch_historical(
+                latitude=location.latitude,
+                longitude=location.longitude,
+                start_date=baseline_start,
+                end_date=baseline_end,
+                db=db,
+            )
+            hist_rows, _ = normalize_open_meteo_hourly(hist_payload, source_provider="open-meteo-archive")
+        except ProviderUnavailableError:
+            nasa_res = NASAPowerProvider().fetch_daily_meteorology(
+                latitude=location.latitude,
+                longitude=location.longitude,
+                start_date=baseline_start,
+                end_date=baseline_end,
+                db=db,
+            )
+            hist_rows = [
+                {
+                    "timestamp_utc": parse_iso_utc(f"{r['date']}T00:00:00Z"),
+                    "temperature_c": r.get("temperature_c"),
+                    "apparent_temperature_c": None,
+                    "humidity_pct": r.get("humidity_pct"),
+                    "precipitation_mm": r.get("precipitation_mm"),
+                    "wind_speed_kmh": r.get("wind_speed_kmh"),
+                    "wind_gusts_kmh": None,
+                    "wind_direction_deg": None,
+                    "pressure_hpa": r.get("pressure_hpa"),
+                    "cloud_cover_pct": None,
+                    "solar_radiation_wm2": None,
+                    "source_provider": "nasa-power",
+                }
+                for r in (nasa_res.get("records") or [])
+                if r.get("temperature_c") is not None
+            ]
 
-        recent_payload = self.open_meteo.fetch_forecast_and_current(
-            latitude=location.latitude,
-            longitude=location.longitude,
-            forecast_days=2,
-            past_days=3,
-            db=db,
-        )
-        window_rows, _ = normalize_open_meteo_hourly(recent_payload, source_provider="open-meteo")
+        try:
+            recent_payload = self.open_meteo.fetch_forecast_and_current(
+                latitude=location.latitude,
+                longitude=location.longitude,
+                forecast_days=2,
+                past_days=3,
+                db=db,
+            )
+            window_rows, _ = normalize_open_meteo_hourly(recent_payload, source_provider="open-meteo")
+        except ProviderUnavailableError:
+            met_payload = METNoProvider().fetch_forecast_as_open_meteo(
+                latitude=location.latitude,
+                longitude=location.longitude,
+                forecast_days=2,
+                db=db,
+            )
+            window_rows, _ = normalize_open_meteo_hourly(met_payload, source_provider="met-no")
+            # For MET Norway fallback, treat the first 24h nowcast window as recent observed
+            window_df = records_to_dataframe(window_rows)
+            if window_df.empty:
+                return records_to_dataframe(hist_rows), pd.DataFrame(), pd.DataFrame()
+            now_ts = pd.Timestamp(now) + pd.Timedelta(hours=12)
+            observed_df = window_df[window_df["timestamp_utc"] <= now_ts].reset_index(drop=True)
+            forecast_df = window_df[window_df["timestamp_utc"] > now_ts].reset_index(drop=True)
+            return records_to_dataframe(hist_rows), observed_df, forecast_df
         window_df = records_to_dataframe(window_rows)
 
         if window_df.empty:

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import NotFoundError, ProviderUnavailableError
 from app.models.location import Location
 from app.pipeline.cleaning import normalize_open_meteo_current
+from app.providers.met_no import METNoProvider
 from app.providers.open_meteo import OpenMeteoProvider
 from app.schemas.location import GeocodingResult, LocationCreate, LocationUpdate
 from app.utils.geo import haversine_km, validate_coordinates
@@ -284,15 +285,32 @@ class LocationService:
                         "error": None,
                     }
                 )
-            except ProviderUnavailableError as exc:
-                items.append(
-                    {
-                        "location": loc,
-                        "latest_conditions": None,
-                        "provider_status": "unavailable",
-                        "error": exc.message,
-                    }
-                )
+            except ProviderUnavailableError:
+                try:
+                    payload = METNoProvider().fetch_forecast_as_open_meteo(
+                        latitude=loc.latitude,
+                        longitude=loc.longitude,
+                        forecast_days=1,
+                        db=db,
+                    )
+                    current = normalize_open_meteo_current(payload)
+                    items.append(
+                        {
+                            "location": loc,
+                            "latest_conditions": current,
+                            "provider_status": "fallback_met_no",
+                            "error": None,
+                        }
+                    )
+                except ProviderUnavailableError as exc:
+                    items.append(
+                        {
+                            "location": loc,
+                            "latest_conditions": None,
+                            "provider_status": "unavailable",
+                            "error": exc.message,
+                        }
+                    )
         return {
             "locations_compared": len(items),
             "compared_at_utc": utc_now(),

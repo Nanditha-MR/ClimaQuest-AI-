@@ -36,7 +36,7 @@ export function LiveMonitorPage() {
         temp: convertTemp((d.temperature_c as number | null) ?? null, tempUnit),
         wind: convertWind((d.wind_speed_kmh as number | null) ?? null, windUnit),
         humidity: (d.humidity_pct as number | null) ?? null,
-        pressure: null as number | null,
+        pressure: (d.pressure_hpa as number | null) ?? null,
       }))
     : series.map((p) => ({
         time: p.timestamp_utc || '',

@@ -7,13 +7,14 @@ import numpy as np
 import pandas as pd
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import InsufficientDataError
+from app.core.exceptions import InsufficientDataError, ProviderUnavailableError
 from app.ml.hazard_classifier import load_hazard_classifier_artifact
 from app.models.intelligence import HazardAssessment
 from app.models.location import Location
 from app.models.weather import WeatherRecord
 from app.pipeline.cleaning import normalize_open_meteo_hourly
 from app.pipeline.features import engineer_time_series_features, records_to_dataframe
+from app.providers.met_no import METNoProvider
 from app.providers.noaa import NOAANWSProvider
 from app.providers.open_meteo import OpenMeteoProvider
 from app.utils.time_utils import ensure_utc, utc_now
@@ -694,14 +695,23 @@ class HazardService:
 
     def assess_location(self, db: Session, location: Location) -> dict[str, Any]:
         """Evaluate recent observed (<= now) and forecast (> now) windows separately with local baselines."""
-        payload = self.open_meteo.fetch_forecast_and_current(
-            latitude=location.latitude,
-            longitude=location.longitude,
-            forecast_days=2,
-            past_days=1,
-            db=db,
-        )
-        rows, _ = normalize_open_meteo_hourly(payload, source_provider="open-meteo")
+        try:
+            payload = self.open_meteo.fetch_forecast_and_current(
+                latitude=location.latitude,
+                longitude=location.longitude,
+                forecast_days=2,
+                past_days=1,
+                db=db,
+            )
+            rows, _ = normalize_open_meteo_hourly(payload, source_provider="open-meteo")
+        except ProviderUnavailableError:
+            payload = METNoProvider().fetch_forecast_as_open_meteo(
+                latitude=location.latitude,
+                longitude=location.longitude,
+                forecast_days=2,
+                db=db,
+            )
+            rows, _ = normalize_open_meteo_hourly(payload, source_provider="met-no")
         full_df = records_to_dataframe(rows)
         if full_df.empty:
             raise InsufficientDataError("Provider returned no records for hazard assessment.")

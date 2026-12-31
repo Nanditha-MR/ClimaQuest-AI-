@@ -5,10 +5,11 @@ from typing import Any
 import pandas as pd
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import InsufficientDataError
+from app.core.exceptions import InsufficientDataError, ProviderUnavailableError
 from app.models.location import Location
 from app.pipeline.cleaning import normalize_open_meteo_hourly
 from app.pipeline.features import compute_variable_stats, records_to_dataframe
+from app.providers.met_no import METNoProvider
 from app.providers.open_meteo import OpenMeteoProvider
 from app.schemas.weather import ScenarioRequest
 from app.services.hazard_service import HazardService
@@ -35,14 +36,23 @@ class ScenarioService:
         """Apply hypothetical perturbations to a baseline window and evaluate simulated hazards."""
         if baseline_df is None:
             forecast_days = max(1, (request.baseline_hours + 23) // 24)
-            payload = self.open_meteo.fetch_forecast_and_current(
-                latitude=location.latitude,
-                longitude=location.longitude,
-                forecast_days=min(7, forecast_days),
-                past_days=1,
-                db=db,
-            )
-            rows, _ = normalize_open_meteo_hourly(payload, source_provider="open-meteo")
+            try:
+                payload = self.open_meteo.fetch_forecast_and_current(
+                    latitude=location.latitude,
+                    longitude=location.longitude,
+                    forecast_days=min(7, forecast_days),
+                    past_days=1,
+                    db=db,
+                )
+                rows, _ = normalize_open_meteo_hourly(payload, source_provider="open-meteo")
+            except ProviderUnavailableError:
+                payload = METNoProvider().fetch_forecast_as_open_meteo(
+                    latitude=location.latitude,
+                    longitude=location.longitude,
+                    forecast_days=min(7, forecast_days),
+                    db=db,
+                )
+                rows, _ = normalize_open_meteo_hourly(payload, source_provider="met-no")
             baseline_df = records_to_dataframe(rows).head(request.baseline_hours)
 
         if baseline_df.empty:

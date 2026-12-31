@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Compass, MapPin, Trash2 } from 'lucide-react';
+import { Compass, MapPin, Search, Trash2 } from 'lucide-react';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/common/UI';
 import { cqApi } from '../../services/endpoints/climaquest';
 import { useAppStore } from '../../store/appStore';
@@ -11,8 +11,41 @@ export function LocationsPage() {
   const [latInput, setLatInput] = useState('');
   const [lonInput, setLonInput] = useState('');
   const [nameInput, setNameInput] = useState('');
+  const [cityQuery, setCityQuery] = useState('');
   const [geoError, setGeoError] = useState<string | null>(null);
   const queryClient = useQueryClient();
+
+  const searchMutation = useMutation({
+    mutationFn: (q: string) => cqApi.searchLocations(q, 8),
+  });
+
+  const selectGlobalCityMutation = useMutation({
+    mutationFn: (item: {
+      name: string;
+      country?: string | null;
+      admin1?: string | null;
+      latitude: number;
+      longitude: number;
+      timezone: string;
+      elevation_m?: number | null;
+      external_id?: string | null;
+    }) =>
+      cqApi.createLocation({
+        name: item.name,
+        country: item.country ?? null,
+        admin1: item.admin1 ?? null,
+        latitude: item.latitude,
+        longitude: item.longitude,
+        timezone: item.timezone,
+        elevation_m: item.elevation_m ?? null,
+        external_id: item.external_id ?? null,
+        is_saved: true,
+      }),
+    onSuccess: (loc) => {
+      void queryClient.invalidateQueries({ queryKey: ['locations'] });
+      setSelectedLocationId(loc.id);
+    },
+  });
 
   const locationsQuery = useQuery({
     queryKey: ['locations'],
@@ -77,6 +110,59 @@ export function LocationsPage() {
           )
         }
       />
+
+      {/* Browse Any Location Worldwide */}
+      <div className="cq-card p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-cq-text">Browse Any Location Worldwide</h2>
+            <p className="text-xs text-cq-muted">Search any city, region, or country globally and inspect its coordinates, timezone, and live weather without pre-saving clutter.</p>
+          </div>
+        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (cityQuery.trim().length >= 2) searchMutation.mutate(cityQuery.trim());
+          }}
+          className="flex flex-wrap gap-2"
+        >
+          <input
+            type="text"
+            value={cityQuery}
+            onChange={(e) => setCityQuery(e.target.value)}
+            placeholder="Search Tokyo, London, New York, Cairo, Sydney..."
+            className="cq-input flex-1 min-w-[220px] text-xs"
+          />
+          <button
+            type="submit"
+            disabled={searchMutation.isPending || cityQuery.trim().length < 2}
+            className="cq-btn-primary inline-flex items-center gap-1.5 text-xs"
+          >
+            <Search className="h-3.5 w-3.5" />
+            {searchMutation.isPending ? 'Searching...' : 'Search World'}
+          </button>
+        </form>
+        {searchMutation.data && (
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4 pt-1">
+            {searchMutation.data.map((item, idx) => (
+              <div key={`${item.name}-${idx}`} className="rounded-lg border border-slate-700/35 bg-cq-bg2/60 p-3 text-xs space-y-1.5">
+                <div className="font-semibold text-cq-text">{item.name}</div>
+                <div className="text-cq-muted">{[item.admin1, item.country].filter(Boolean).join(', ') || 'Global Point'}</div>
+                <div className="font-mono text-[11px] text-cq-cyan">
+                  {item.latitude.toFixed(3)}, {item.longitude.toFixed(3)} • {item.timezone}
+                </div>
+                <button
+                  onClick={() => selectGlobalCityMutation.mutate(item)}
+                  disabled={selectGlobalCityMutation.isPending}
+                  className="cq-btn-secondary w-full py-1 text-[11px]"
+                >
+                  {selectGlobalCityMutation.isPending ? 'Opening...' : 'Monitor Location'}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Add by Coordinates */}
       <div className="cq-card p-5 space-y-3">

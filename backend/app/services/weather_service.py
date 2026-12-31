@@ -16,6 +16,7 @@ from app.pipeline.features import (
     engineer_time_series_features,
     records_to_dataframe,
 )
+from app.providers.met_no import METNoProvider
 from app.providers.nasa import NASAPowerProvider
 from app.providers.open_meteo import OpenMeteoProvider
 from app.schemas.common import SourceAttribution
@@ -30,9 +31,11 @@ class WeatherService:
         self,
         open_meteo: OpenMeteoProvider | None = None,
         nasa_power: NASAPowerProvider | None = None,
+        met_no: METNoProvider | None = None,
     ) -> None:
         self.open_meteo = open_meteo or OpenMeteoProvider()
         self.nasa_power = nasa_power or NASAPowerProvider()
+        self.met_no = met_no or METNoProvider()
 
     def _upsert_weather_records(
         self,
@@ -190,7 +193,7 @@ class WeatherService:
                     "wind_speed_kmh": r.get("wind_speed_kmh"),
                     "wind_gusts_kmh": None,
                     "wind_direction_deg": None,
-                    "pressure_hpa": None,
+                    "pressure_hpa": r.get("pressure_hpa"),
                     "cloud_cover_pct": None,
                     "solar_radiation_wm2": None,
                     "source_provider": "nasa-power",
@@ -340,168 +343,189 @@ class WeatherService:
                 past_days=1,
                 db=db,
             )
+            source_label = "open-meteo"
         except ProviderUnavailableError as exc:
-            stored_rows = (
-                db.query(WeatherRecord)
-                .filter(
-                    WeatherRecord.location_id == location.id,
-                    WeatherRecord.data_category == "latest_provider_data",
+            try:
+                payload = self.met_no.fetch_forecast_as_open_meteo(
+                    latitude=location.latitude,
+                    longitude=location.longitude,
+                    forecast_days=2,
+                    db=db,
                 )
-                .order_by(WeatherRecord.timestamp_utc.desc())
-                .limit(24)
-                .all()
-            )
-            if not stored_rows:
-                # Secondary fallback: NASA POWER daily satellite/reanalysis (explicitly labeled delayed, never live)
-                try:
-                    end_d = utc_now().date()
-                    start_d = end_d - timedelta(days=10)
-                    nasa_res = self.nasa_power.fetch_daily_meteorology(
-                        latitude=location.latitude,
-                        longitude=location.longitude,
-                        start_date=start_d,
-                        end_date=end_d,
-                        db=db,
-                    )
-                    valid_records = [
-                        r
-                        for r in (nasa_res.get("records") or [])
-                        if r.get("temperature_c") is not None
-                        or r.get("precipitation_mm") is not None
-                        or r.get("wind_speed_kmh") is not None
-                    ]
-                    if valid_records:
-                        latest_nasa = valid_records[-1]
-                        latest_ts = parse_iso_utc(f"{latest_nasa['date']}T00:00:00Z")
-                        return {
-                            "mode": "live_monitor",
-                            "data_status": "delayed_fallback",
-                            "degraded_reason": str(exc),
-                            "location": location,
-                            "latest_provider_conditions": {
-                                "timestamp_utc": ensure_utc(latest_ts).isoformat(),
-                                "temperature_c": latest_nasa.get("temperature_c"),
-                                "apparent_temperature_c": None,
-                                "humidity_pct": latest_nasa.get("humidity_pct"),
-                                "precipitation_mm": latest_nasa.get("precipitation_mm"),
-                                "rain_mm": latest_nasa.get("precipitation_mm"),
-                                "wind_speed_kmh": latest_nasa.get("wind_speed_kmh"),
-                                "wind_gusts_kmh": None,
-                                "wind_direction_deg": None,
-                                "pressure_hpa": None,
-                                "cloud_cover_pct": None,
-                                "weather_code": None,
-                            },
-                            "attribution": SourceAttribution(
-                                provider="nasa-power",
-                                data_category="delayed_satellite_meteorology",
-                                fetched_at_utc=utc_now(),
-                                units=CANONICAL_UNITS,
-                                notes=(
-                                    "Delayed NASA POWER daily satellite meteorology fallback (1-7 day lag) "
-                                    "served because Open-Meteo is rate-limited/unavailable. Not live weather."
-                                ),
-                            ),
-                            "recent_24h_series": [],
-                            "secondary_daily_series": valid_records,
-                            "observation_distinction_note": (
-                                "Delayed NASA POWER daily satellite meteorology (not live weather) "
-                                "displayed because Open-Meteo is temporarily unavailable."
-                            ),
-                        }
-                except ProviderUnavailableError:
-                    pass
-                raise exc
+                source_label = "met-no"
+            except ProviderUnavailableError:
+                payload = None
+                source_label = "open-meteo"
 
-            ordered = list(reversed(stored_rows))
-            latest = ordered[-1]
-            series = [
-                {
-                    "timestamp_utc": ensure_utc(r.timestamp_utc),
-                    "temperature_c": r.temperature_c,
-                    "apparent_temperature_c": r.apparent_temperature_c,
-                    "humidity_pct": r.humidity_pct,
-                    "precipitation_mm": r.precipitation_mm,
-                    "wind_speed_kmh": r.wind_speed_kmh,
-                    "wind_gusts_kmh": r.wind_gusts_kmh,
-                    "wind_direction_deg": r.wind_direction_deg,
-                    "pressure_hpa": r.pressure_hpa,
-                    "cloud_cover_pct": r.cloud_cover_pct,
-                    "source_provider": r.source_provider,
+            if payload is None:
+                stored_rows = (
+                    db.query(WeatherRecord)
+                    .filter(
+                        WeatherRecord.location_id == location.id,
+                        WeatherRecord.data_category == "latest_provider_data",
+                    )
+                    .order_by(WeatherRecord.timestamp_utc.desc())
+                    .limit(24)
+                    .all()
+                )
+                if not stored_rows:
+                    # Secondary fallback: NASA POWER daily satellite/reanalysis (explicitly labeled delayed, never live)
+                    try:
+                        end_d = utc_now().date()
+                        start_d = end_d - timedelta(days=10)
+                        nasa_res = self.nasa_power.fetch_daily_meteorology(
+                            latitude=location.latitude,
+                            longitude=location.longitude,
+                            start_date=start_d,
+                            end_date=end_d,
+                            db=db,
+                        )
+                        valid_records = [
+                            r
+                            for r in (nasa_res.get("records") or [])
+                            if r.get("temperature_c") is not None
+                            or r.get("precipitation_mm") is not None
+                            or r.get("wind_speed_kmh") is not None
+                        ]
+                        if valid_records:
+                            latest_nasa = valid_records[-1]
+                            latest_ts = parse_iso_utc(f"{latest_nasa['date']}T00:00:00Z")
+                            return {
+                                "mode": "live_monitor",
+                                "data_status": "delayed_fallback",
+                                "degraded_reason": str(exc),
+                                "location": location,
+                                "latest_provider_conditions": {
+                                    "timestamp_utc": ensure_utc(latest_ts).isoformat(),
+                                    "temperature_c": latest_nasa.get("temperature_c"),
+                                    "apparent_temperature_c": None,
+                                    "humidity_pct": latest_nasa.get("humidity_pct"),
+                                    "precipitation_mm": latest_nasa.get("precipitation_mm"),
+                                    "rain_mm": latest_nasa.get("precipitation_mm"),
+                                    "wind_speed_kmh": latest_nasa.get("wind_speed_kmh"),
+                                    "wind_gusts_kmh": None,
+                                    "wind_direction_deg": None,
+                                    "pressure_hpa": latest_nasa.get("pressure_hpa"),
+                                    "cloud_cover_pct": None,
+                                    "weather_code": None,
+                                },
+                                "attribution": SourceAttribution(
+                                    provider="nasa-power",
+                                    data_category="delayed_satellite_meteorology",
+                                    fetched_at_utc=utc_now(),
+                                    units=CANONICAL_UNITS,
+                                    notes=(
+                                        "Delayed NASA POWER daily satellite meteorology fallback (1-7 day lag) "
+                                        "served because Open-Meteo is rate-limited/unavailable. Not live weather."
+                                    ),
+                                ),
+                                "recent_24h_series": [],
+                                "secondary_daily_series": valid_records,
+                                "observation_distinction_note": (
+                                    "Delayed NASA POWER daily satellite meteorology (not live weather) "
+                                    "displayed because Open-Meteo is temporarily unavailable."
+                                ),
+                            }
+                    except ProviderUnavailableError:
+                        pass
+                    raise exc
+
+                ordered = list(reversed(stored_rows))
+                latest = ordered[-1]
+                series = [
+                    {
+                        "timestamp_utc": ensure_utc(r.timestamp_utc),
+                        "temperature_c": r.temperature_c,
+                        "apparent_temperature_c": r.apparent_temperature_c,
+                        "humidity_pct": r.humidity_pct,
+                        "precipitation_mm": r.precipitation_mm,
+                        "wind_speed_kmh": r.wind_speed_kmh,
+                        "wind_gusts_kmh": r.wind_gusts_kmh,
+                        "wind_direction_deg": r.wind_direction_deg,
+                        "pressure_hpa": r.pressure_hpa,
+                        "cloud_cover_pct": r.cloud_cover_pct,
+                        "source_provider": r.source_provider,
+                    }
+                    for r in ordered
+                ]
+                current_fallback = {
+                    "timestamp_utc": ensure_utc(latest.timestamp_utc).isoformat(),
+                    "temperature_c": latest.temperature_c,
+                    "apparent_temperature_c": latest.apparent_temperature_c,
+                    "humidity_pct": latest.humidity_pct,
+                    "precipitation_mm": latest.precipitation_mm,
+                    "rain_mm": latest.precipitation_mm,
+                    "wind_speed_kmh": latest.wind_speed_kmh,
+                    "wind_gusts_kmh": latest.wind_gusts_kmh,
+                    "wind_direction_deg": latest.wind_direction_deg,
+                    "pressure_hpa": latest.pressure_hpa,
+                    "cloud_cover_pct": latest.cloud_cover_pct,
+                    "weather_code": None,
                 }
-                for r in ordered
-            ]
-            current_fallback = {
-                "timestamp_utc": ensure_utc(latest.timestamp_utc).isoformat(),
-                "temperature_c": latest.temperature_c,
-                "apparent_temperature_c": latest.apparent_temperature_c,
-                "humidity_pct": latest.humidity_pct,
-                "precipitation_mm": latest.precipitation_mm,
-                "rain_mm": latest.precipitation_mm,
-                "wind_speed_kmh": latest.wind_speed_kmh,
-                "wind_gusts_kmh": latest.wind_gusts_kmh,
-                "wind_direction_deg": latest.wind_direction_deg,
-                "pressure_hpa": latest.pressure_hpa,
-                "cloud_cover_pct": latest.cloud_cover_pct,
-                "weather_code": None,
-            }
-            return {
-                "mode": "live_monitor",
-                "data_status": "cached_degraded",
-                "degraded_reason": str(exc),
-                "location": location,
-                "latest_provider_conditions": current_fallback,
-                "attribution": SourceAttribution(
-                    provider="open-meteo (cached)",
-                    data_category="latest_provider_data",
-                    fetched_at_utc=ensure_utc(latest.timestamp_utc),
-                    units=CANONICAL_UNITS,
-                    notes=(
-                        "Degraded fallback: serving previously stored latest_provider_data from database "
-                        "because upstream Open-Meteo is temporarily rate-limited or unavailable. "
-                        "Historical reanalysis is never substituted as live weather."
+                return {
+                    "mode": "live_monitor",
+                    "data_status": "cached_degraded",
+                    "degraded_reason": str(exc),
+                    "location": location,
+                    "latest_provider_conditions": current_fallback,
+                    "attribution": SourceAttribution(
+                        provider="open-meteo (cached)",
+                        data_category="latest_provider_data",
+                        fetched_at_utc=ensure_utc(latest.timestamp_utc),
+                        units=CANONICAL_UNITS,
+                        notes=(
+                            "Degraded fallback: serving previously stored latest_provider_data from database "
+                            "because upstream Open-Meteo is temporarily rate-limited or unavailable. "
+                            "Historical reanalysis is never substituted as live weather."
+                        ),
                     ),
-                ),
-                "recent_24h_series": series,
-                "observation_distinction_note": (
-                    "Open-Meteo 'current' values represent the latest gridded provider analysis/model state, "
-                    "not direct physical weather station observations."
-                ),
-            }
+                    "recent_24h_series": series,
+                    "observation_distinction_note": (
+                        "Open-Meteo 'current' values represent the latest gridded provider analysis/model state, "
+                        "not direct physical weather station observations."
+                    ),
+                }
 
         cache_meta = payload.get("_cache_meta") if isinstance(payload, dict) else None
         is_stale = bool(isinstance(cache_meta, dict) and cache_meta.get("is_stale"))
         current = normalize_open_meteo_current(payload)
-        hourly_rows, _ = normalize_open_meteo_hourly(payload, source_provider="open-meteo-forecast")
+        hourly_rows, _ = normalize_open_meteo_hourly(payload, source_provider=source_label)
 
         now = utc_now()
         past_cutoff = now - timedelta(hours=24)
         recent_rows = [
+            r for r in hourly_rows if past_cutoff <= ensure_utc(r["timestamp_utc"]) <= now + timedelta(hours=24)
+        ] if source_label == "met-no" else [
             r for r in hourly_rows if past_cutoff <= ensure_utc(r["timestamp_utc"]) <= now
         ]
         self._upsert_weather_records(db, location, recent_rows, data_category="latest_provider_data")
 
         return {
             "mode": "live_monitor",
-            "data_status": "stale_cache" if is_stale else "live",
+            "data_status": "stale_cache" if is_stale else ("fallback_live" if source_label == "met-no" else "live"),
             "degraded_reason": cache_meta.get("fallback_reason") if is_stale else None,
             "location": location,
             "latest_provider_conditions": current,
             "attribution": SourceAttribution(
-                provider="open-meteo (cached)" if is_stale else "open-meteo",
+                provider=f"{source_label} (cached)" if is_stale else source_label,
                 data_category="latest_provider_data",
                 fetched_at_utc=now,
                 units=CANONICAL_UNITS,
                 notes=(
-                    "Stale cached provider response served because upstream Open-Meteo is temporarily unavailable."
+                    "Stale cached provider response served because upstream provider is temporarily unavailable."
                     if is_stale
-                    else "Latest short-range provider analysis/nowcast; not an in-situ surface gauge observation."
+                    else (
+                        "MET Norway Locationforecast 2.0 fallback served while Open-Meteo is rate-limited."
+                        if source_label == "met-no"
+                        else "Latest short-range provider analysis/nowcast; not an in-situ surface gauge observation."
+                    )
                 ),
             ),
-            "recent_24h_series": recent_rows[-24:],
+            "recent_24h_series": recent_rows[:24] if source_label == "met-no" else recent_rows[-24:],
             "observation_distinction_note": (
-                "Open-Meteo 'current' values represent the latest gridded provider analysis/model state, "
-                "not direct physical weather station observations."
+                "MET Norway Locationforecast values represent gridded NWP model guidance/nowcast, not direct physical weather station observations."
+                if source_label == "met-no"
+                else "Open-Meteo 'current' values represent the latest gridded provider analysis/model state, not direct physical weather station observations."
             ),
         }
 
@@ -520,72 +544,89 @@ class WeatherService:
                 past_days=0,
                 db=db,
             )
+            fc_provider = "open-meteo"
+            fc_model = "open-meteo-best-match"
         except ProviderUnavailableError as exc:
-            latest_run = (
-                db.query(ForecastRun)
-                .filter(ForecastRun.location_id == location.id)
-                .order_by(ForecastRun.issue_time_utc.desc())
-                .first()
-            )
-            if latest_run is None:
-                raise exc
-
-            cutoff = utc_now() - timedelta(hours=6)
-            stored_runs = (
-                db.query(ForecastRun)
-                .filter(
-                    ForecastRun.location_id == location.id,
-                    ForecastRun.issue_time_utc == latest_run.issue_time_utc,
-                    ForecastRun.valid_time_utc >= cutoff,
+            try:
+                payload = self.met_no.fetch_forecast_as_open_meteo(
+                    latitude=location.latitude,
+                    longitude=location.longitude,
+                    forecast_days=forecast_days,
+                    db=db,
                 )
-                .order_by(ForecastRun.valid_time_utc.asc())
-                .all()
-            )
-            if not stored_runs:
-                raise exc
+                fc_provider = "met-no"
+                fc_model = "met-no-locationforecast"
+            except ProviderUnavailableError:
+                payload = None
+                fc_provider = "open-meteo"
+                fc_model = "open-meteo-best-match"
 
-            issue_dt = ensure_utc(latest_run.issue_time_utc)
-            return {
-                "mode": "forecast_explorer",
-                "data_status": "cached_degraded",
-                "degraded_reason": str(exc),
-                "location": location,
-                "issue_time_utc": issue_dt,
-                "forecast_days": forecast_days,
-                "attribution": SourceAttribution(
-                    provider="open-meteo (cached)",
-                    data_category="model_forecast",
-                    fetched_at_utc=issue_dt,
-                    units=CANONICAL_UNITS,
-                    notes=(
-                        "Degraded fallback: serving previously archived ForecastRun records "
-                        "because upstream Open-Meteo is temporarily rate-limited or unavailable."
-                    ),
-                ),
-                "hourly_forecast": [
-                    {
-                        "temperature_c": r.temperature_c,
-                        "humidity_pct": r.humidity_pct,
-                        "precipitation_mm": r.precipitation_mm,
-                        "wind_speed_kmh": r.wind_speed_kmh,
-                        "pressure_hpa": r.pressure_hpa,
-                        "valid_time_utc": ensure_utc(r.valid_time_utc).isoformat(),
-                        "issue_time_utc": issue_dt.isoformat(),
-                        "lead_time_hours": round(
-                            (ensure_utc(r.valid_time_utc) - issue_dt).total_seconds() / 3600.0, 2
+            if payload is None:
+                latest_run = (
+                    db.query(ForecastRun)
+                    .filter(ForecastRun.location_id == location.id)
+                    .order_by(ForecastRun.issue_time_utc.desc())
+                    .first()
+                )
+                if latest_run is None:
+                    raise exc
+
+                cutoff = utc_now() - timedelta(hours=6)
+                stored_runs = (
+                    db.query(ForecastRun)
+                    .filter(
+                        ForecastRun.location_id == location.id,
+                        ForecastRun.issue_time_utc == latest_run.issue_time_utc,
+                        ForecastRun.valid_time_utc >= cutoff,
+                    )
+                    .order_by(ForecastRun.valid_time_utc.asc())
+                    .all()
+                )
+                if not stored_runs:
+                    raise exc
+
+                issue_dt = ensure_utc(latest_run.issue_time_utc)
+                return {
+                    "mode": "forecast_explorer",
+                    "data_status": "cached_degraded",
+                    "degraded_reason": str(exc),
+                    "location": location,
+                    "issue_time_utc": issue_dt,
+                    "forecast_days": forecast_days,
+                    "attribution": SourceAttribution(
+                        provider="open-meteo (cached)",
+                        data_category="model_forecast",
+                        fetched_at_utc=issue_dt,
+                        units=CANONICAL_UNITS,
+                        notes=(
+                            "Degraded fallback: serving previously archived ForecastRun records "
+                            "because upstream Open-Meteo is temporarily rate-limited or unavailable."
                         ),
-                    }
-                    for r in stored_runs
-                ],
-                "daily_forecast": [],
-                "uncertainty_note": (
-                    "Archived deterministic NWP guidance served during upstream provider outage."
-                ),
-            }
+                    ),
+                    "hourly_forecast": [
+                        {
+                            "temperature_c": r.temperature_c,
+                            "humidity_pct": r.humidity_pct,
+                            "precipitation_mm": r.precipitation_mm,
+                            "wind_speed_kmh": r.wind_speed_kmh,
+                            "pressure_hpa": r.pressure_hpa,
+                            "valid_time_utc": ensure_utc(r.valid_time_utc).isoformat(),
+                            "issue_time_utc": issue_dt.isoformat(),
+                            "lead_time_hours": round(
+                                (ensure_utc(r.valid_time_utc) - issue_dt).total_seconds() / 3600.0, 2
+                            ),
+                        }
+                        for r in stored_runs
+                    ],
+                    "daily_forecast": [],
+                    "uncertainty_note": (
+                        "Archived deterministic NWP guidance served during upstream provider outage."
+                    ),
+                }
 
         cache_meta = payload.get("_cache_meta") if isinstance(payload, dict) else None
         is_stale = bool(isinstance(cache_meta, dict) and cache_meta.get("is_stale"))
-        hourly_rows, _ = normalize_open_meteo_hourly(payload, source_provider="open-meteo")
+        hourly_rows, _ = normalize_open_meteo_hourly(payload, source_provider=fc_provider)
         now = utc_now().replace(minute=0, second=0, microsecond=0)
         future_rows = [r for r in hourly_rows if ensure_utc(r["timestamp_utc"]) >= now]
 
@@ -595,8 +636,8 @@ class WeatherService:
                 location=location,
                 rows=future_rows,
                 issue_time_utc=now,
-                model_name="open-meteo-best-match",
-                source_provider="open-meteo",
+                model_name=fc_model,
+                source_provider=fc_provider,
             )
 
         daily_block = payload.get("daily", {}) or {}
