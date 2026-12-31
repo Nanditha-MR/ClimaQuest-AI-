@@ -276,8 +276,12 @@ export function AppLayout() {
             )}
           </div>
 
-          {/* Active Location Selector & Actions */}
+          {/* Active Location Selector & Mission Status */}
           <div className="hidden items-center gap-2 sm:flex">
+            <div className="hidden lg:flex items-center gap-2 rounded-lg border border-cq-cyan/25 bg-cq-bg/70 px-2.5 py-1.5 font-mono text-[11px] text-cq-cyan">
+              <span className={backendOnline ? 'cq-live-dot' : 'h-2 w-2 rounded-full bg-cq-coral'} />
+              <span>{backendOnline ? 'MISSION ONLINE' : 'OFFLINE'}</span>
+            </div>
             <select
               aria-label="Select active location"
               value={activeLocation?.id ?? ''}

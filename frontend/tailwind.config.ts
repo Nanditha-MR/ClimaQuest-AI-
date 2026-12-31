@@ -6,17 +6,17 @@ const config: Config = {
     extend: {
       colors: {
         cq: {
-          bg: '#050B14',
-          bg2: '#091525',
-          card: '#101F32',
-          elevated: '#162A40',
-          cyan: '#28D7F2',
-          blue: '#438BFF',
-          teal: '#22D6B2',
-          amber: '#FFB547',
-          coral: '#FF586B',
-          text: '#F2F7FC',
-          muted: '#91A7BE',
+          bg: '#030609',
+          bg2: '#070D12',
+          card: '#0C171B',
+          elevated: '#101C20',
+          cyan: '#42D6C3',
+          blue: '#087E83',
+          teal: '#42D6C3',
+          amber: '#E6B566',
+          coral: '#FF647C',
+          text: '#F3FAFA',
+          muted: '#91AAA9',
         },
       },
       fontFamily: {

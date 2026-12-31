@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Area,
   Bar,
   BarChart,
   CartesianGrid,
+  ComposedChart,
   Legend,
   Line,
   LineChart,
@@ -296,6 +298,39 @@ export function ForecastAutopsyPage() {
                         </div>
                       </div>
                     )}
+                  </div>
+                </div>
+              )}
+
+              {uncertaintyQuery.data.spread_series && uncertaintyQuery.data.spread_series.length > 0 && (
+                <div className="rounded-lg border border-slate-700/35 bg-cq-bg2/80 p-4">
+                  <div className="mb-2 flex items-center justify-between text-xs">
+                    <span className="font-semibold text-cq-text">
+                      Forecast Spread Envelope (P10 / P50 / P90 across {uncertaintyQuery.data.distinct_forecast_runs} runs)
+                    </span>
+                    <span className="font-mono text-cq-cyan">
+                      Agreement: {uncertaintyQuery.data.agreement_level.toUpperCase()}
+                    </span>
+                  </div>
+                  <div style={{ width: '100%', height: 220 }}>
+                    <ResponsiveContainer>
+                      <ComposedChart data={uncertaintyQuery.data.spread_series.slice(0, 72)}>
+                        <defs>
+                          <linearGradient id="spreadBandGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#00D9FF" stopOpacity={0.28} />
+                            <stop offset="95%" stopColor="#76BFFF" stopOpacity={0.04} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid stroke="rgba(145,164,184,0.08)" strokeDasharray="3 3" />
+                        <XAxis dataKey="valid_time_utc" tickFormatter={formatShortHour} tick={{ fill: '#91A4B8', fontSize: 10.5 }} minTickGap={28} />
+                        <YAxis tick={{ fill: '#91A4B8', fontSize: 10.5 }} />
+                        <Tooltip contentStyle={{ backgroundColor: '#0A1728', border: '1px solid rgba(0,217,255,0.35)', borderRadius: '0.5rem', fontSize: '12px' }} />
+                        <Legend />
+                        <Area type="monotone" dataKey="p90" stroke="#FFB547" strokeWidth={1.5} strokeDasharray="4 4" fill="url(#spreadBandGrad)" name="P90 Upper" />
+                        <Line type="monotone" dataKey="p50" stroke="#00D9FF" strokeWidth={2.2} dot={false} name="P50 Median" />
+                        <Line type="monotone" dataKey="p10" stroke="#32D6A0" strokeWidth={1.5} strokeDasharray="4 4" dot={false} name="P10 Lower" />
+                      </ComposedChart>
+                    </ResponsiveContainer>
                   </div>
                 </div>
               )}

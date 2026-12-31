@@ -212,26 +212,26 @@ export function TelemetryRingGauge({
   icon?: React.ReactNode;
 }) {
   const clamped = Math.max(0.04, Math.min(1, Number.isFinite(ratio) ? ratio : 0.04));
-  const size = 84;
-  const stroke = 6;
+  const size = 90;
+  const stroke = 6.5;
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference * (1 - clamped);
 
   return (
     <div className="cq-card cq-card-hover flex flex-col items-center justify-between p-4 text-center">
-      <div className="flex w-full items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-cq-muted">
+      <div className="flex w-full items-center justify-between text-[10px] font-semibold uppercase tracking-widest text-cq-muted">
         <span className="truncate">{label}</span>
         {icon && <span style={{ color }}>{icon}</span>}
       </div>
-      <div className="relative my-2.5 inline-flex items-center justify-center" style={{ width: size, height: size }}>
+      <div className="relative my-3 inline-flex items-center justify-center" style={{ width: size, height: size }}>
         <svg width={size} height={size} className="-rotate-90">
           <circle
             cx={size / 2}
             cy={size / 2}
             r={radius}
             fill="none"
-            stroke="rgba(145,167,190,0.14)"
+            stroke="rgba(145,164,184,0.12)"
             strokeWidth={stroke}
           />
           <circle
@@ -245,16 +245,16 @@ export function TelemetryRingGauge({
             strokeDasharray={circumference}
             strokeDashoffset={dashOffset}
             style={{
-              filter: `drop-shadow(0 0 6px ${color}66)`,
-              transition: 'stroke-dashoffset 500ms ease',
+              filter: `drop-shadow(0 0 7px ${color}66)`,
+              transition: 'stroke-dashoffset 550ms cubic-bezier(0.22, 1, 0.36, 1)',
             }}
           />
         </svg>
         <div className="absolute px-1 text-center tabular-nums">
-          <div className="text-sm font-bold leading-tight text-cq-text">{valueText}</div>
+          <div className="text-[15px] font-bold tracking-tight leading-tight text-cq-text">{valueText}</div>
         </div>
       </div>
-      {sublabel && <div className="text-[11px] text-cq-muted truncate w-full">{sublabel}</div>}
+      {sublabel && <div className="text-[11px] font-medium text-cq-muted truncate w-full">{sublabel}</div>}
     </div>
   );
 }
