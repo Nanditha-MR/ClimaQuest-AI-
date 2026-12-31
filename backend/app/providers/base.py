@@ -70,14 +70,17 @@ class BaseWeatherProvider:
         cache_key = self._build_cache_key(url, params)
         now = utc_now()
 
-        if use_cache and db is not None:
-            cached = db.query(ApiCache).filter(ApiCache.cache_key == cache_key).first()
-            if cached is not None:
-                expires = ensure_utc(cached.expires_at_utc)
-                if expires > now:
-                    return cached.payload_json
-                db.delete(cached)
-                db.commit()
+        stale_cache = None
+
+if use_cache and db is not None:
+    cached = db.query(ApiCache).filter(ApiCache.cache_key == cache_key).first()
+    if cached is not None:
+        expires = ensure_utc(cached.expires_at_utc)
+        if expires > now:
+            return cached.payload_json
+
+        # Keep expired data for temporary provider outages.
+        stale_cache = cached.payload_json
 
         attempts = settings.HTTP_MAX_RETRIES + 1
         last_exc: Exception | None = None
@@ -129,5 +132,13 @@ class BaseWeatherProvider:
                     time.sleep(0.4 * (attempt + 1))
 
         error_text = str(last_exc) if last_exc else "Unknown network error"
-        self._record_status(db, ok=False, error_msg=error_text)
-        raise ProviderUnavailableError(self.provider_key, error_text)
+self._record_status(db, ok=False, error_msg=error_text)
+
+if stale_cache is not None:
+    logger.warning(
+        "Provider '%s' unavailable; serving stale cached response.",
+        self.provider_key,
+    )
+    return stale_cache
+
+raise ProviderUnavailableError(self.provider_key, error_text)
