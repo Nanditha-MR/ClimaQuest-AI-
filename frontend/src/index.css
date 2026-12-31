@@ -27,11 +27,12 @@
 }
 
 .cq-card {
-  background: linear-gradient(180deg, rgba(16, 31, 50, 0.92) 0%, rgba(11, 23, 39, 0.94) 100%);
-  border: 1px solid rgba(145, 167, 190, 0.15);
-  border-radius: 0.875rem;
-  box-shadow: 0 8px 28px rgba(2, 8, 20, 0.36);
-  backdrop-filter: blur(10px);
+  background: linear-gradient(165deg, rgba(16, 33, 56, 0.94) 0%, rgba(9, 20, 36, 0.96) 100%);
+  border: 1px solid rgba(145, 167, 190, 0.16);
+  border-top-color: rgba(40, 215, 242, 0.22);
+  border-radius: 0.95rem;
+  box-shadow: 0 10px 32px rgba(2, 8, 20, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(12px);
   transition: border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
 }
 

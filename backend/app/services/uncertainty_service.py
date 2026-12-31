@@ -5,10 +5,12 @@ from typing import Any
 import numpy as np
 from sqlalchemy.orm import Session
 
+from app.ml.uncertainty_calibrator import load_uncertainty_calibrator_artifact
 from app.models.intelligence import ForecastVerification
 from app.models.location import Location
 from app.models.weather import ForecastRun
-from app.utils.time_utils import ensure_utc, utc_now
+from app.providers.open_meteo import OpenMeteoProvider
+from app.utils.time_utils import ensure_utc, parse_iso_utc, utc_now
 
 SUPPORTED_VARS = ("temperature_c", "precipitation_mm", "wind_speed_kmh", "pressure_hpa")
 MIN_RECOMMENDED_INDEPENDENT_MODELS = 2
@@ -16,6 +18,90 @@ MIN_RECOMMENDED_INDEPENDENT_MODELS = 2
 
 class UncertaintyService:
     """Distinguishes independent multi-model disagreement from same-model run-to-run revision spread."""
+
+    def __init__(self, open_meteo: OpenMeteoProvider | None = None) -> None:
+        self.open_meteo = open_meteo or OpenMeteoProvider()
+
+    def sync_independent_models(self, db: Session, location: Location) -> list[str]:
+        """Fetch and persist independent NWP model forecasts (ECMWF, GFS, ICON) for genuine disagreement."""
+        model_payloads = self.open_meteo.fetch_multi_model_forecast(
+            latitude=location.latitude,
+            longitude=location.longitude,
+            forecast_days=3,
+            db=db,
+        )
+        issue_ts = utc_now().replace(minute=0, second=0, microsecond=0)
+        synced_models: list[str] = []
+        for model_name, payload in model_payloads.items():
+            hourly = payload.get("hourly") or {}
+            times = hourly.get("time") or []
+            temps = hourly.get("temperature_2m") or []
+            precips = hourly.get("precipitation") or []
+            winds = hourly.get("wind_speed_10m") or []
+            presses = hourly.get("pressure_msl") or []
+            if not times:
+                continue
+            synced_models.append(model_name)
+            for idx, t_str in enumerate(times):
+                valid_ts = parse_iso_utc(t_str)
+                exists = (
+                    db.query(ForecastRun.id)
+                    .filter(
+                        ForecastRun.location_id == location.id,
+                        ForecastRun.source_provider == "open-meteo",
+                        ForecastRun.model_name == model_name,
+                        ForecastRun.issue_time_utc == issue_ts,
+                        ForecastRun.valid_time_utc == valid_ts,
+                    )
+                    .first()
+                )
+                if exists:
+                    continue
+                db.add(
+                    ForecastRun(
+                        location_id=location.id,
+                        source_provider="open-meteo",
+                        model_name=model_name,
+                        issue_time_utc=issue_ts,
+                        valid_time_utc=valid_ts,
+                        temperature_c=temps[idx] if idx < len(temps) else None,
+                        precipitation_mm=precips[idx] if idx < len(precips) else None,
+                        wind_speed_kmh=winds[idx] if idx < len(winds) else None,
+                        pressure_hpa=presses[idx] if idx < len(presses) else None,
+                    )
+                )
+        db.commit()
+        return synced_models
+
+    def _build_calibrated_context(
+        self,
+        variable: str,
+        spread_series: list[dict[str, Any]],
+    ) -> dict[str, Any] | None:
+        loaded = load_uncertainty_calibrator_artifact()
+        if loaded is None:
+            return None
+        calibrator, meta = loaded
+        var_eval = (meta.get("variables") or {}).get(variable)
+        if not var_eval or var_eval.get("status") != "calibrated":
+            return None
+        interval_sample = None
+        if spread_series:
+            pt = float(spread_series[0]["mean"])
+            interval_sample = {
+                "valid_time_utc": spread_series[0]["valid_time_utc"],
+                "point_mean": pt,
+                "interval_80": calibrator.build_interval(variable, pt, 24.0, "80%"),
+                "interval_90": calibrator.build_interval(variable, pt, 24.0, "90%"),
+            }
+        return {
+            "available": True,
+            "model_name": meta.get("model_name"),
+            "model_version": meta.get("model_version"),
+            "coverage_metrics": var_eval.get("coverage_metrics"),
+            "half_widths_by_bucket": var_eval.get("half_widths_by_bucket"),
+            "next_step_interval_24h": interval_sample,
+        }
 
     def analyze_location_uncertainty(
         self,
@@ -174,6 +260,7 @@ class UncertaintyService:
             "variable": variable,
             "analyzed_at_utc": utc_now().isoformat(),
             "independent_model_count": independent_model_count,
+            "independent_models": [f"{p}/{m}" for p, m in independent_models],
             "distinct_forecast_runs": issue_run_count,
             "distinct_issue_runs": issue_run_count,
             "model_disagreement_available": is_multi_model,
@@ -189,6 +276,7 @@ class UncertaintyService:
                 "max_range": round(float(np.max(ranges)), 3),
             },
             "spread_series": spread_series,
+            "calibrated_intervals": self._build_calibrated_context(variable, spread_series),
             "historical_error_context": historical_error_context,
             "separation_note": (
                 "Forecast uncertainty is tracked independently from anomaly confidence and hazard risk scores."

@@ -50,7 +50,7 @@ export function DataSourcesPage() {
                     <div className="font-mono text-[10px] text-cq-muted">{p.provider_key}</div>
                   </td>
                   <td className="py-2.5 pr-3">
-                    <span className={`rounded px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                    <span className={`inline-block whitespace-nowrap rounded px-2 py-0.5 text-[10px] font-semibold uppercase ${
                       p.status === 'online' || p.status === 'ready'
                         ? 'bg-cq-teal/15 text-cq-teal'
                         : p.status === 'credentials_required'
@@ -66,7 +66,11 @@ export function DataSourcesPage() {
                   <td className="py-2.5 pr-3 text-cq-muted">
                     {formatTimestamp(p.last_success_at_utc, timeMode)}
                   </td>
-                  <td className="py-2.5 text-cq-muted max-w-xs">{p.last_error || p.notes}</td>
+                  <td className="py-2.5 text-cq-muted max-w-xs">
+                    {p.provider_key.includes('noaa') && p.last_error?.includes('400')
+                      ? 'Active for US coordinates only (non-US test point returned 400 out-of-coverage).'
+                      : p.last_error || p.notes}
+                  </td>
                 </tr>
               ))}
             </tbody>

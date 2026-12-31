@@ -153,6 +153,16 @@ export interface ForecastExplorerResponse {
   uncertainty_note: string;
 }
 
+export interface ContributingFeature {
+  feature: string;
+  standardized_deviation?: number | null;
+  observed_value?: number | null;
+  reference_mean?: number | null;
+  reference_std?: number | null;
+  residual_mse?: number | null;
+  contribution_note?: string | null;
+}
+
 export interface AnomalyOut {
   event_uid: string;
   storm_dna_uid?: string | null;
@@ -165,6 +175,9 @@ export interface AnomalyOut {
   deviation_value: number;
   variables: string[];
   historical_context: Record<string, unknown>;
+  top_contributing_features?: ContributingFeature[] | null;
+  anomaly_strength?: number | null;
+  score_type?: string | null;
   detection_method: string;
   confidence: number;
   explanation: string;
@@ -247,6 +260,15 @@ export interface HazardDashboardOut {
     coverage_note?: string;
     alerts?: Array<Record<string, unknown>>;
   };
+  ml_hazard_predictions?: {
+    available: boolean;
+    model_name?: string;
+    model_version?: string;
+    label_source?: string;
+    supervision_disclaimer?: string;
+    reason?: string;
+    predictions?: Record<string, { elevated_risk_probability: number; predicted_class: string }>;
+  } | null;
   distinction_notice: string;
 }
 
@@ -313,6 +335,28 @@ export interface UncertaintyResponse {
     p50: number;
     p90: number;
   }>;
+  independent_model_count?: number;
+  independent_models?: string[];
+  calibrated_intervals?: {
+    available: boolean;
+    model_name?: string;
+    model_version?: string;
+    coverage_metrics?: Record<
+      string,
+      {
+        nominal_coverage: number;
+        empirical_coverage: number;
+        mean_interval_width: number;
+        half_width_global: number;
+      }
+    >;
+    next_step_interval_24h?: {
+      valid_time_utc: string;
+      point_mean: number;
+      interval_80?: { lower: number; upper: number; half_width: number; interval_width: number } | null;
+      interval_90?: { lower: number; upper: number; half_width: number; interval_width: number } | null;
+    } | null;
+  } | null;
   separation_note: string;
 }
 
@@ -554,6 +598,28 @@ export interface AIMLStatusResponse {
     validation_metrics?: Record<string, unknown>;
     test_metrics?: Record<string, unknown>;
     status_note?: string;
+  };
+  member3_models?: {
+    ml_hazard_classifier?: {
+      implemented: boolean;
+      trained: boolean;
+      evaluated: boolean;
+      available_for_inference: boolean;
+      model_name?: string;
+      model_version?: string;
+      label_source?: string;
+      training_samples?: number;
+      validation_samples?: number;
+      test_samples?: number;
+    };
+    ensemble_uncertainty_calibrator?: {
+      implemented: boolean;
+      trained: boolean;
+      evaluated: boolean;
+      available_for_inference: boolean;
+      model_name?: string;
+      model_version?: string;
+    };
   };
   member3_external_model_hooks: Record<string, string>;
   endpoints: Record<string, string>;

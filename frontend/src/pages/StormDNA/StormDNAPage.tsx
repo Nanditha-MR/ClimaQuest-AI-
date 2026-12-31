@@ -273,11 +273,28 @@ export function StormDNAPage() {
           </span>
         </div>
 
-        {cvStatusQuery.data && !cvStatusQuery.data.model_available && (
+        {cvStatusQuery.data && !cvStatusQuery.data.model_available ? (
           <NoticeBanner tone="warning" title="Trained SEVIR U-Net Artifact Unavailable">
             {cvStatusQuery.data.status_note} Note: This is separate from Member 2&apos;s Engine 1 CV tracking pipeline (`computer-vision/`), which ingests detections via <code className="font-mono">POST /api/v1/cv/detections</code>.
           </NoticeBanner>
-        )}
+        ) : cvStatusQuery.data?.model_available ? (
+          <NoticeBanner tone="info" title="Experimental SEVIR Proxy-Supervised U-Net Active">
+            {cvStatusQuery.data.supervision_note} Threshold: <code className="font-mono">{cvStatusQuery.data.selected_threshold ?? 0.5}</code>
+            {typeof (cvStatusQuery.data.evaluation_metrics as Record<string, Record<string, number>> | null)?.held_out_test_proxy?.dice === 'number' && (
+              <>
+                {' '}• Held-out Test Proxy Dice:{' '}
+                <strong className="font-mono">
+                  {((cvStatusQuery.data.evaluation_metrics as Record<string, Record<string, number>>).held_out_test_proxy.dice).toFixed(3)}
+                </strong>
+                {' '}(Precision:{' '}
+                <strong className="font-mono">
+                  {((cvStatusQuery.data.evaluation_metrics as Record<string, Record<string, number>>).held_out_test_proxy.precision).toFixed(3)}
+                </strong>
+                )
+              </>
+            )}
+          </NoticeBanner>
+        ) : null}
 
         <form onSubmit={(e) => void handleCvAnalyze(e)} className="grid grid-cols-1 gap-3 md:grid-cols-6">
           <div className="md:col-span-2">
@@ -286,7 +303,7 @@ export function StormDNAPage() {
               type="file"
               accept=".npz,.npy,.png"
               onChange={(e) => setCvFile(e.target.files?.[0] ?? null)}
-              className="cq-input w-full text-xs"
+              className="cq-input w-full text-xs file:mr-3 file:rounded-md file:border-0 file:bg-cq-cyan/15 file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-cq-cyan hover:file:bg-cq-cyan/25 cursor-pointer"
             />
           </div>
           <div>

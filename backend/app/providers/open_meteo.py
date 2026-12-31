@@ -156,3 +156,35 @@ class OpenMeteoProvider(BaseWeatherProvider):
             db=db,
             cache_ttl_seconds=1800,
         )
+
+    def fetch_multi_model_forecast(
+        self,
+        latitude: float,
+        longitude: float,
+        forecast_days: int = 3,
+        models: tuple[str, ...] = ("ecmwf_ifs025", "gfs_seamless", "icon_seamless"),
+        db: Session | None = None,
+    ) -> dict[str, dict[str, Any]]:
+        """Fetch independent global NWP models via Open-Meteo's models endpoint parameter."""
+        results: dict[str, dict[str, Any]] = {}
+        for model_name in models:
+            try:
+                results[model_name] = self.get_json(
+                    self.FORECAST_URL,
+                    params={
+                        "latitude": latitude,
+                        "longitude": longitude,
+                        "hourly": "temperature_2m,precipitation,wind_speed_10m,pressure_msl",
+                        "forecast_days": forecast_days,
+                        "models": model_name,
+                        "timezone": "UTC",
+                        "wind_speed_unit": "kmh",
+                        "precipitation_unit": "mm",
+                        "temperature_unit": "celsius",
+                    },
+                    db=db,
+                    cache_ttl_seconds=900,
+                )
+            except Exception:
+                continue
+        return results

@@ -21,7 +21,7 @@ export function MiniGlobalMap({
 
   return (
     <div className="cq-card relative overflow-hidden">
-      <div className="absolute left-3 top-3 z-[1001] flex items-center gap-2 rounded-lg px-3 py-1.5 cq-glass-float">
+      <div className="absolute left-12 top-3 z-[1001] flex items-center gap-2 rounded-lg px-3 py-1.5 cq-glass-float">
         <span className="cq-live-dot" />
         <span className="text-xs font-medium text-cq-text">Global Monitoring Grid</span>
       </div>

@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import NotFoundError
 from app.ml.autoencoder import DEFAULT_ARTIFACT_DIR, load_autoencoder_artifact
+from app.ml.hazard_classifier import load_hazard_classifier_artifact
+from app.ml.uncertainty_calibrator import load_uncertainty_calibrator_artifact
 from app.models.intelligence import AnomalyEvent
 from app.models.location import Location
 from app.models.weather import WeatherRecord
@@ -129,6 +131,40 @@ class AIMLBridgeService:
                 "reason": "No trained autoencoder artifact found; run scripts/train_autoencoder.py.",
             }
 
+        loaded_clf = load_hazard_classifier_artifact(artifact_dir=DEFAULT_ARTIFACT_DIR)
+        if loaded_clf is not None:
+            _, clf_meta = loaded_clf
+            clf_status = {
+                "implemented": True,
+                "trained": True,
+                "evaluated": bool(clf_meta.get("evaluated", False)),
+                "available_for_inference": True,
+                "model_name": clf_meta.get("model_name"),
+                "model_version": clf_meta.get("model_version"),
+                "label_source": clf_meta.get("label_source"),
+                "training_samples": clf_meta.get("training_samples"),
+                "validation_samples": clf_meta.get("validation_samples"),
+                "test_samples": clf_meta.get("test_samples"),
+                "per_hazard_metrics": clf_meta.get("per_hazard_metrics"),
+            }
+        else:
+            clf_status = {"implemented": True, "trained": False, "evaluated": False, "available_for_inference": False}
+
+        loaded_cal = load_uncertainty_calibrator_artifact(artifact_dir=DEFAULT_ARTIFACT_DIR)
+        if loaded_cal is not None:
+            _, cal_meta = loaded_cal
+            cal_status = {
+                "implemented": True,
+                "trained": True,
+                "evaluated": bool(cal_meta.get("evaluated", False)),
+                "available_for_inference": True,
+                "model_name": cal_meta.get("model_name"),
+                "model_version": cal_meta.get("model_version"),
+                "variables": cal_meta.get("variables"),
+            }
+        else:
+            cal_status = {"implemented": True, "trained": False, "evaluated": False, "available_for_inference": False}
+
         return {
             "backend_implemented_analytics": [
                 "statistical_thresholds",
@@ -136,12 +172,18 @@ class AIMLBridgeService:
                 "rolling_averages_and_rates_of_change",
                 "scikit_learn_isolation_forest",
                 "tabular_reconstruction_autoencoder",
+                "member3_hazard_classifier_proxy_rf",
+                "member3_split_conformal_uncertainty_calibrator",
                 "forecast_autopsy_mae_rmse_bias",
             ],
             "autoencoder_model": ae_status,
+            "member3_models": {
+                "ml_hazard_classifier": clf_status,
+                "ensemble_uncertainty_calibrator": cal_status,
+            },
             "member3_external_model_hooks": {
-                "ensemble_uncertainty_calibrator": "interface_ready_pending_member3_model",
-                "ml_hazard_classifier": "interface_ready_pending_member3_model",
+                "ml_hazard_classifier": "trained_and_integrated" if clf_status["available_for_inference"] else "interface_ready_pending_member3_model",
+                "ensemble_uncertainty_calibrator": "trained_and_integrated" if cal_status["available_for_inference"] else "interface_ready_pending_member3_model",
             },
             "endpoints": {
                 "export_clean_features": "/api/v1/aiml/features/{location_id}",

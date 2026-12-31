@@ -95,3 +95,8 @@ python -m venv .venv
 - **SEVIR U-Net Weights:** Not bundled in Git; `POST /api/v1/cv/analyze` returns HTTP `503 model_unavailable` until trained weights are exported from Colab into `backend/artifacts/cv/`.
 - **Proxy Supervision:** SEVIR lacks human-drawn storm boundaries; Colab training uses radar-VIL (`>= 74`) proxy masks.
 - **Official Warnings:** Live advisory retrieval covers US NWS and supplementary GDACS feeds; global national meteorological agencies are documented in the `/warnings/sources` registry.
+
+### Member 3 Models & Multi-Model Comparison
+- **Hazard Classifier (`backend/app/ml/hazard_classifier.py`):** Per-hazard `RandomForestClassifier` trained chronologically (`7,475 / 1,602 / 1,603`) on proxy pseudo-labels (`backend/artifacts/models/hazard_classifier_latest.joblib`).
+- **Conformal Uncertainty Calibrator (`backend/app/ml/uncertainty_calibrator.py`):** Split-conformal `80%` / `90%` prediction intervals (`backend/artifacts/models/uncertainty_calibrator_latest.joblib`).
+- **Independent NWP Disagreement:** `GET /api/v1/locations/{location_id}/uncertainty?fetch_independent=true` compares `ecmwf_ifs025`, `gfs_seamless`, and `icon_seamless`.

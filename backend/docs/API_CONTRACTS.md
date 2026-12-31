@@ -149,3 +149,10 @@ Reports CPU U-Net artifact availability (`model_available`, `model_trained`, `ar
 
 ### `POST /api/v1/cv/analyze`
 Multipart `file` (`.npz`, `.npy`, `.png`) + optional `location_id`, `event_uid`, `timestamp_utc`, `min_lat`, `min_lon`, `max_lat`, `max_lon`. Returns `503 model_unavailable` when no trained artifact is present in `backend/artifacts/cv/`.
+
+---
+
+## Member 3 Models & Independent NWP Disagreement (Phase 2)
+- **Hazard Classifier (`backend/app/ml/hazard_classifier.py`):** Per-hazard `RandomForestClassifier` (`n_estimators=60`, `max_depth=8`, `class_weight="balanced"`) trained chronologically on `7,475 / 1,602 / 1,603` `historical_reanalysis` rows using proxy pseudo-labels (`artifacts/models/hazard_classifier_latest.joblib`). Exposed via `POST /api/v1/hazards/assess/{location_id}` (`ml_hazard_predictions`) and `GET /api/v1/aiml/status`.
+- **Uncertainty Calibrator (`backend/app/ml/uncertainty_calibrator.py`):** Split-conformal residual quantile calibrator (`80%` & `90%` nominal intervals by lead-time bucket) calibrated chronologically (`70% / 30%`) on `ForecastRun` errors (`artifacts/models/uncertainty_calibrator_latest.joblib`). Exposed via `GET /api/v1/locations/{location_id}/uncertainty` (`calibrated_intervals`).
+- **Independent Multi-Model Forecast Comparison:** `GET /api/v1/locations/{location_id}/uncertainty?fetch_independent=true` queries `ecmwf_ifs025`, `gfs_seamless`, and `icon_seamless` via Open-Meteo (`OpenMeteoProvider.fetch_multi_model_forecast()`).

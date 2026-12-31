@@ -8,6 +8,7 @@ import pandas as pd
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import InsufficientDataError
+from app.ml.hazard_classifier import load_hazard_classifier_artifact
 from app.models.intelligence import HazardAssessment
 from app.models.location import Location
 from app.models.weather import WeatherRecord
@@ -747,6 +748,24 @@ class HazardService:
             db=db,
         )
 
+        ml_hazard_predictions: dict[str, Any]
+        loaded_clf = load_hazard_classifier_artifact()
+        if loaded_clf is not None and not observed_df.empty:
+            clf_model, clf_meta = loaded_clf
+            ml_hazard_predictions = {
+                "available": True,
+                "model_name": clf_meta.get("model_name"),
+                "model_version": clf_meta.get("model_version"),
+                "label_source": clf_meta.get("label_source"),
+                "supervision_disclaimer": clf_meta.get("supervision_disclaimer"),
+                "predictions": clf_model.predict_frame(observed_df),
+            }
+        else:
+            ml_hazard_predictions = {
+                "available": False,
+                "reason": "Member 3 hazard classifier artifact unavailable or no observed records.",
+            }
+
         return {
             "location_id": location.id,
             "location_name": location.name,
@@ -761,6 +780,7 @@ class HazardService:
                 "note": "Observed/recent hours (<= now) and forecast outlook hours (> now) are evaluated independently.",
             },
             "official_advisories": official,
+            "ml_hazard_predictions": ml_hazard_predictions,
             "distinction_notice": (
                 "ClimaQuest AI analytical hazard assessments are evidence-based research estimates "
                 "and must NOT be treated as official government meteorological warnings."

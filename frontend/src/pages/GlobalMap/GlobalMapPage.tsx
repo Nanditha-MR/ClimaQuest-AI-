@@ -163,17 +163,17 @@ export function GlobalMapPage() {
 
       <div className="cq-card relative overflow-hidden" style={{ height: '68vh', minHeight: 460 }}>
         {/* Floating Layer Selector */}
-        <div className="cq-glass-float absolute right-3 top-3 z-[1001] max-w-[240px] rounded-xl p-3">
-          <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-cq-cyan">
+        <div className="cq-glass-float absolute right-3 top-3 z-[1001] w-[176px] sm:w-[228px] rounded-xl p-2.5 sm:p-3">
+          <div className="mb-1.5 sm:mb-2 flex items-center gap-1.5 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-cq-cyan">
             <Layers className="h-3.5 w-3.5" />
             Map Layers
           </div>
-          <div className="space-y-1">
+          <div className="space-y-0.5 sm:space-y-1">
             {LAYERS.map((item) => (
               <button
                 key={item.id}
                 onClick={() => setLayer(item.id)}
-                className={`block w-full rounded-md px-2.5 py-1.5 text-left text-xs transition-colors ${
+                className={`block w-full rounded-md px-2 py-1 sm:px-2.5 sm:py-1.5 text-left text-[11px] sm:text-xs transition-colors ${
                   layer === item.id
                     ? 'bg-cq-cyan/20 text-cq-cyan font-medium'
                     : 'text-cq-muted hover:bg-cq-elevated/60 hover:text-cq-text'
@@ -183,6 +183,24 @@ export function GlobalMapPage() {
               </button>
             ))}
           </div>
+          {active && (
+            <div className="mt-2.5 hidden sm:block border-t border-slate-700/40 pt-2.5 text-[11px] space-y-1">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-cq-muted">Active Station</div>
+              <div className="font-semibold text-cq-text">{active.name}</div>
+              <div className="font-mono text-[10px] text-cq-cyan">
+                {active.latitude.toFixed(3)}, {active.longitude.toFixed(3)}
+              </div>
+              {conditionsByLoc.get(active.id) && (
+                <div className="font-mono text-[10px] text-cq-teal">
+                  {formatTemp(conditionsByLoc.get(active.id)?.temperature_c, tempUnit)} •{' '}
+                  {formatWind(conditionsByLoc.get(active.id)?.wind_speed_kmh, windUnit)}
+                </div>
+              )}
+              <div className="text-[10px] text-cq-muted">
+                CV Storm Polygons: {(cvDetectionsQuery.data ?? []).filter((d) => d.region_geojson != null).length}
+              </div>
+            </div>
+          )}
         </div>
 
         <MapContainer center={center} zoom={active ? 4 : 2} style={{ width: '100%', height: '100%', background: '#050B14' }}>
@@ -258,6 +276,29 @@ export function GlobalMapPage() {
               </LeafletGeoJSON>
             ))}
         </MapContainer>
+
+        {/* Floating Map Legend + Colorbar */}
+        <div className="cq-glass-float absolute bottom-8 sm:bottom-3 left-3 z-[1001] flex flex-col gap-1.5 rounded-xl px-3 py-2 sm:px-3.5 text-[10px] sm:text-[11px] text-cq-muted">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-cq-cyan" /> Active / Low
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-cq-amber" /> Anomaly / Moderate
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-cq-coral" /> Severe / CV Polygon
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-cq-teal" /> Saved Point
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-[9px] uppercase text-cq-muted">Scale</span>
+            <div className="h-1.5 w-36 sm:w-48 rounded-full bg-gradient-to-r from-[#438BFF] via-[#22D6B2] via-[#FFB547] to-[#FF586B]" />
+            <span className="font-mono text-[9px] text-cq-cyan">{LAYERS.find((l) => l.id === layer)?.label}</span>
+          </div>
+        </div>
       </div>
     </div>
   );

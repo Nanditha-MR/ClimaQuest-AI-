@@ -38,6 +38,15 @@ export function ForecastAutopsyPage() {
     retry: false,
   });
 
+  const [fetchIndependent, setFetchIndependent] = useState(false);
+
+  const uncertaintyQuery = useQuery({
+    queryKey: ['autopsy-uncertainty', selectedLocationId, variable, fetchIndependent],
+    queryFn: () => cqApi.uncertainty(selectedLocationId!, variable, fetchIndependent),
+    enabled: selectedLocationId !== null,
+    retry: false,
+  });
+
   const runMutation = useMutation({
     mutationFn: () =>
       cqApi.runAutopsy({
@@ -228,6 +237,70 @@ export function ForecastAutopsyPage() {
               })()}
             </>
           ) : null}
+
+          {uncertaintyQuery.data && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <NoticeBanner
+                  tone={uncertaintyQuery.data.model_disagreement_available ? 'info' : 'warning'}
+                  title={
+                    uncertaintyQuery.data.model_disagreement_available
+                      ? `Independent Multi-Model Disagreement (${uncertaintyQuery.data.independent_model_count ?? 0} models)`
+                      : 'Run-to-Run Revision Spread Only (Single Model)'
+                  }
+                >
+                  {uncertaintyQuery.data.separation_note}{' '}
+                  {uncertaintyQuery.data.independent_models && uncertaintyQuery.data.independent_models.length > 0 && (
+                    <>Models: <span className="font-mono">{uncertaintyQuery.data.independent_models.join(', ')}</span>. </>
+                  )}
+                  {uncertaintyQuery.data.summary
+                    ? `Mean spread std-dev: ${uncertaintyQuery.data.summary.mean_std_dev}, max range: ${uncertaintyQuery.data.summary.max_range} across ${uncertaintyQuery.data.summary.overlapping_valid_hours}h.`
+                    : uncertaintyQuery.data.reason ?? ''}
+                </NoticeBanner>
+                {!uncertaintyQuery.data.model_disagreement_available && (
+                  <button
+                    onClick={() => setFetchIndependent(true)}
+                    disabled={uncertaintyQuery.isFetching}
+                    className="cq-btn-secondary text-xs"
+                  >
+                    {uncertaintyQuery.isFetching ? 'Syncing ECMWF/GFS/ICON...' : 'Compare Independent NWP Models'}
+                  </button>
+                )}
+              </div>
+
+              {uncertaintyQuery.data.calibrated_intervals?.available && (
+                <div className="rounded-lg border border-slate-700/35 bg-cq-bg2/80 p-4 text-xs space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-cq-text">
+                      Member 3 Split-Conformal Calibrated Prediction Intervals ({variable})
+                    </span>
+                    <span className="font-mono text-cq-cyan">
+                      v{uncertaintyQuery.data.calibrated_intervals.model_version ?? '1.0.0'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    {Object.entries(uncertaintyQuery.data.calibrated_intervals.coverage_metrics ?? {}).map(([lvl, m]) => (
+                      <div key={lvl} className="rounded border border-slate-700/30 bg-cq-bg/70 p-2.5 font-mono">
+                        <div className="text-cq-muted">Nominal {lvl} Interval</div>
+                        <div className="mt-0.5 text-cq-teal">
+                          Empirical: {(m.empirical_coverage * 100).toFixed(1)}% • Width: {m.mean_interval_width}
+                        </div>
+                      </div>
+                    ))}
+                    {uncertaintyQuery.data.calibrated_intervals.next_step_interval_24h?.interval_90 && (
+                      <div className="rounded border border-slate-700/30 bg-cq-bg/70 p-2.5 font-mono">
+                        <div className="text-cq-muted">Next 24h 90% Bound</div>
+                        <div className="mt-0.5 text-cq-cyan">
+                          [{uncertaintyQuery.data.calibrated_intervals.next_step_interval_24h.interval_90.lower},{' '}
+                          {uncertaintyQuery.data.calibrated_intervals.next_step_interval_24h.interval_90.upper}]
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 

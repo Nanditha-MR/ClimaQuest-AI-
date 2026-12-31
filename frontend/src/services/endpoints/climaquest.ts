@@ -76,10 +76,10 @@ export const cqApi = {
         params: { forecast_days: forecastDays },
       })
     ).data,
-  uncertainty: async (id: number, variable = 'temperature_c') =>
+  uncertainty: async (id: number, variable = 'temperature_c', fetchIndependent = false) =>
     (
       await apiClient.get<UncertaintyResponse>(`/locations/${id}/uncertainty`, {
-        params: { variable },
+        params: { variable, fetch_independent: fetchIndependent },
       })
     ).data,
 

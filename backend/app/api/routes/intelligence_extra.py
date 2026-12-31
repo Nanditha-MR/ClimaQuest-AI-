@@ -45,10 +45,13 @@ def get_forecast_uncertainty(
         default="temperature_c",
         pattern="^(temperature_c|precipitation_mm|wind_speed_kmh|pressure_hpa)$",
     ),
+    fetch_independent: bool = Query(default=False),
     db: Session = Depends(get_db),
 ) -> dict:
-    """Compute genuine multi-run/multi-model forecast spread and disagreement."""
+    """Compute genuine multi-run/multi-model forecast spread and calibrated uncertainty intervals."""
     loc = _location_service.get_location(db, location_id)
+    if fetch_independent:
+        _uncertainty_service.sync_independent_models(db, loc)
     return _uncertainty_service.analyze_location_uncertainty(db, loc, variable=variable)
 
 

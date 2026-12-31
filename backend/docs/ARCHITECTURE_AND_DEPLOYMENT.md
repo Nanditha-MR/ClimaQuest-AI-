@@ -41,3 +41,7 @@ docker compose up --build -d
 - `NOAA NWS` covers US territories only; `GDACS` is supplementary global monitoring (not an official national warning replacement).
 - `MeteoAlarm` and `WMO CAP` appear in the warning registry (`GET /api/v1/warnings/sources`) pending regional feed parsers.
 - Tabular Autoencoder (`backend/artifacts/models/autoencoder_latest.joblib`) is trained and evaluated chronologically; Priority 5 SEVIR 2-channel U-Net (`backend/app/cv/`) awaits Colab GPU training weights in `backend/artifacts/cv/`, while Member 2's Engine 1 (`computer-vision/`) ingests detections via `POST /api/v1/cv/detections`.
+
+### Member 3 Models (Phase 2)
+- `member3_hazard_classifier`: Proxy-supervised per-hazard Random Forest (`7,475` train / `1,602` val / `1,603` test); **does not represent real-world disaster ground-truth labels**.
+- `member3_conformal_uncertainty_calibrator`: Split-conformal quantile intervals (`80%` / `90%`) calibrated on historical `ForecastRun` errors (`779` cal / `335` test).

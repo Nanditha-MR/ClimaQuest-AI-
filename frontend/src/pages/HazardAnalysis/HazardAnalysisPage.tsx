@@ -93,13 +93,16 @@ export function HazardAnalysisPage() {
 
               <div className="rounded-lg border border-slate-700/35 bg-cq-bg2/90 p-3 text-xs">
                 <div className="mb-1.5 font-semibold text-cq-muted uppercase tracking-wider text-[10px]">Supporting Evidence</div>
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 font-mono">
-                  {Object.entries(h.evidence).map(([k, v]) => (
-                    <div key={k} className="flex justify-between gap-2">
-                      <span className="truncate text-cq-muted">{k}:</span>
-                      <span className="text-cq-cyan">{v === null ? '—' : String(v)}</span>
-                    </div>
-                  ))}
+                <div className="grid grid-cols-1 gap-1.5 font-mono">
+                  {Object.entries(h.evidence)
+                    .filter(([, v]) => typeof v !== 'object' || v === null)
+                    .slice(0, 8)
+                    .map(([k, v]) => (
+                      <div key={k} className="flex flex-wrap items-baseline justify-between gap-2">
+                        <span className="text-cq-muted">{humanizeLabel(k)}:</span>
+                        <span className="text-cq-cyan">{v === null ? '—' : String(v)}</span>
+                      </div>
+                    ))}
                 </div>
               </div>
 
@@ -108,6 +111,41 @@ export function HazardAnalysisPage() {
               </p>
             </div>
           ))}
+        </div>
+      )}
+
+      {assessMutation.data?.ml_hazard_predictions?.available && assessMutation.data.ml_hazard_predictions.predictions && (
+        <div className="cq-card p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-cq-text">
+                Member 3 Supervised Hazard Classifier (Proxy Pseudo-Label RF)
+              </h2>
+              <p className="text-xs text-cq-muted">
+                {assessMutation.data.ml_hazard_predictions.supervision_disclaimer}
+              </p>
+            </div>
+            <span className="rounded-full bg-cq-cyan/15 px-2.5 py-0.5 font-mono text-[11px] text-cq-cyan">
+              v{assessMutation.data.ml_hazard_predictions.model_version ?? '1.0.0'}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {Object.entries(assessMutation.data.ml_hazard_predictions.predictions).map(([cat, pred]) => (
+              <div key={cat} className="rounded-lg border border-slate-700/35 bg-cq-bg2/80 p-3 text-xs">
+                <div className="text-cq-muted">{humanizeLabel(cat)}</div>
+                <div className="mt-1 flex items-baseline justify-between">
+                  <span className="font-mono text-sm font-semibold text-cq-cyan">
+                    {(pred.elevated_risk_probability * 100).toFixed(1)}%
+                  </span>
+                  <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                    pred.predicted_class === 'elevated' ? 'bg-cq-amber/15 text-cq-amber' : 'bg-cq-teal/15 text-cq-teal'
+                  }`}>
+                    {pred.predicted_class}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

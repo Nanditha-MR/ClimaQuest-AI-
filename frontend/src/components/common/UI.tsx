@@ -196,6 +196,69 @@ export function RiskGauge({
   );
 }
 
+export function TelemetryRingGauge({
+  label,
+  valueText,
+  sublabel,
+  ratio,
+  color = '#28D7F2',
+  icon,
+}: {
+  label: string;
+  valueText: string;
+  sublabel?: string;
+  ratio: number;
+  color?: string;
+  icon?: React.ReactNode;
+}) {
+  const clamped = Math.max(0.04, Math.min(1, Number.isFinite(ratio) ? ratio : 0.04));
+  const size = 84;
+  const stroke = 6;
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference * (1 - clamped);
+
+  return (
+    <div className="cq-card cq-card-hover flex flex-col items-center justify-between p-4 text-center">
+      <div className="flex w-full items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-cq-muted">
+        <span className="truncate">{label}</span>
+        {icon && <span style={{ color }}>{icon}</span>}
+      </div>
+      <div className="relative my-2.5 inline-flex items-center justify-center" style={{ width: size, height: size }}>
+        <svg width={size} height={size} className="-rotate-90">
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            stroke="rgba(145,167,190,0.14)"
+            strokeWidth={stroke}
+          />
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            stroke={color}
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={dashOffset}
+            style={{
+              filter: `drop-shadow(0 0 6px ${color}66)`,
+              transition: 'stroke-dashoffset 500ms ease',
+            }}
+          />
+        </svg>
+        <div className="absolute px-1 text-center tabular-nums">
+          <div className="text-sm font-bold leading-tight text-cq-text">{valueText}</div>
+        </div>
+      </div>
+      {sublabel && <div className="text-[11px] text-cq-muted truncate w-full">{sublabel}</div>}
+    </div>
+  );
+}
+
 export function PageHeader({
   title,
   subtitle,

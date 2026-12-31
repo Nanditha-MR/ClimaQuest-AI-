@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import { Cloud, CloudRain, Droplets, Gauge, RefreshCw, Thermometer, Wind } from 'lucide-react';
 import { MetricLineChart } from '../../components/charts/MetricLineChart';
-import { EmptyState, ErrorState, LoadingState, NoticeBanner, PageHeader, StatCard } from '../../components/common/UI';
+import { EmptyState, ErrorState, LoadingState, NoticeBanner, PageHeader, StatCard, TelemetryRingGauge } from '../../components/common/UI';
 import { AnimatedWeatherGlyph } from '../../components/weather/AnimatedWeatherGlyph';
 import { cqApi } from '../../services/endpoints/climaquest';
 import { useAppStore } from '../../store/appStore';
@@ -86,15 +86,62 @@ export function LiveMonitorPage() {
         {data.observation_distinction_note}
       </NoticeBanner>
 
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <TelemetryRingGauge
+          label="Temperature"
+          valueText={formatTemp(cur?.temperature_c, tempUnit)}
+          sublabel={`Feels ${formatTemp(cur?.apparent_temperature_c, tempUnit)}`}
+          ratio={((cur?.temperature_c ?? 20) + 20) / 70}
+          color="#28D7F2"
+          icon={<Thermometer className="h-3.5 w-3.5" />}
+        />
+        <TelemetryRingGauge
+          label="Humidity"
+          valueText={cur?.humidity_pct != null ? `${cur.humidity_pct}%` : '—'}
+          sublabel="Relative Moisture"
+          ratio={(cur?.humidity_pct ?? 0) / 100}
+          color="#438BFF"
+          icon={<Droplets className="h-3.5 w-3.5" />}
+        />
+        <TelemetryRingGauge
+          label="Wind Speed"
+          valueText={formatWind(cur?.wind_speed_kmh, windUnit)}
+          sublabel={`Gust ${formatWind(cur?.wind_gusts_kmh, windUnit)}`}
+          ratio={(cur?.wind_speed_kmh ?? 0) / 90}
+          color="#22D6B2"
+          icon={<Wind className="h-3.5 w-3.5" />}
+        />
+        <TelemetryRingGauge
+          label="Pressure"
+          valueText={cur?.pressure_hpa != null ? `${cur.pressure_hpa.toFixed(0)} hPa` : '—'}
+          sublabel="MSL Pressure"
+          ratio={((cur?.pressure_hpa ?? 1013) - 960) / 80}
+          color="#22D6B2"
+          icon={<Gauge className="h-3.5 w-3.5" />}
+        />
+        <TelemetryRingGauge
+          label="Precipitation"
+          valueText={formatPrecip(cur?.precipitation_mm, precipUnit)}
+          sublabel="Surface Rate"
+          ratio={(cur?.precipitation_mm ?? 0) / 30}
+          color="#FFB547"
+          icon={<CloudRain className="h-3.5 w-3.5" />}
+        />
+        <TelemetryRingGauge
+          label="Cloud Cover"
+          valueText={cur?.cloud_cover_pct != null ? `${cur.cloud_cover_pct}%` : '—'}
+          sublabel="Sky Fraction"
+          ratio={(cur?.cloud_cover_pct ?? 0) / 100}
+          color="#438BFF"
+          icon={<Cloud className="h-3.5 w-3.5" />}
+        />
+      </div>
+
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard label="Temperature" value={formatTemp(cur?.temperature_c, tempUnit)} icon={<Thermometer className="h-4 w-4" />} sparkline={series.map((p) => convertTemp(p.temperature_c, tempUnit))} />
-        <StatCard label="Feels Like" value={formatTemp(cur?.apparent_temperature_c, tempUnit)} icon={<Thermometer className="h-4 w-4" />} accent="teal" sparkline={series.map((p) => convertTemp(p.apparent_temperature_c, tempUnit))} />
-        <StatCard label="Humidity" value={cur?.humidity_pct != null ? `${cur.humidity_pct}%` : '—'} icon={<Droplets className="h-4 w-4" />} accent="blue" sparkline={series.map((p) => p.humidity_pct ?? null)} />
-        <StatCard label="Wind Speed" value={formatWind(cur?.wind_speed_kmh, windUnit)} icon={<Wind className="h-4 w-4" />} sparkline={series.map((p) => convertWind(p.wind_speed_kmh, windUnit))} />
-        <StatCard label="Wind Gust" value={formatWind(cur?.wind_gusts_kmh, windUnit)} icon={<Wind className="h-4 w-4" />} accent="amber" sparkline={series.map((p) => convertWind(p.wind_gusts_kmh, windUnit))} />
-        <StatCard label="Pressure" value={cur?.pressure_hpa != null ? `${cur.pressure_hpa.toFixed(1)} hPa` : '—'} icon={<Gauge className="h-4 w-4" />} accent="teal" sparkline={series.map((p) => p.pressure_hpa ?? null)} />
-        <StatCard label="Precipitation" value={formatPrecip(cur?.precipitation_mm, precipUnit)} icon={<CloudRain className="h-4 w-4" />} accent="blue" sparkline={series.map((p) => p.precipitation_mm ?? null)} />
-        <StatCard label="Cloud Cover" value={cur?.cloud_cover_pct != null ? `${cur.cloud_cover_pct}%` : '—'} icon={<Cloud className="h-4 w-4" />} sparkline={series.map((p) => p.cloud_cover_pct ?? null)} />
+        <StatCard label="24h Temp Trend" value={formatTemp(cur?.temperature_c, tempUnit)} icon={<Thermometer className="h-4 w-4" />} sparkline={series.map((p) => convertTemp(p.temperature_c, tempUnit))} />
+        <StatCard label="24h Wind Trend" value={formatWind(cur?.wind_speed_kmh, windUnit)} icon={<Wind className="h-4 w-4" />} accent="teal" sparkline={series.map((p) => convertWind(p.wind_speed_kmh, windUnit))} />
+        <StatCard label="24h Gust Trend" value={formatWind(cur?.wind_gusts_kmh, windUnit)} icon={<Wind className="h-4 w-4" />} accent="amber" sparkline={series.map((p) => convertWind(p.wind_gusts_kmh, windUnit))} />
+        <StatCard label="24h Pressure Trend" value={cur?.pressure_hpa != null ? `${cur.pressure_hpa.toFixed(1)} hPa` : '—'} icon={<Gauge className="h-4 w-4" />} accent="blue" sparkline={series.map((p) => p.pressure_hpa ?? null)} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

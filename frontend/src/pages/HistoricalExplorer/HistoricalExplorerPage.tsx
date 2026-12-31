@@ -44,9 +44,11 @@ export function HistoricalExplorerPage() {
                 {d}d
               </button>
             ))}
-            <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="cq-input text-xs" aria-label="Start date" />
-            <span className="text-xs text-cq-muted">to</span>
-            <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="cq-input text-xs" aria-label="End date" />
+            <div className="flex flex-nowrap items-center gap-1.5">
+              <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="cq-input text-xs" aria-label="Start date" />
+              <span className="text-xs text-cq-muted">to</span>
+              <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="cq-input text-xs" aria-label="End date" />
+            </div>
           </div>
         }
       />

@@ -96,6 +96,7 @@ class HazardDashboardOut(BaseModel):
     forecast_assessments: list[HazardAssessmentOut] = Field(default_factory=list)
     window_separation: dict[str, Any] | None = None
     official_advisories: dict[str, Any]
+    ml_hazard_predictions: dict[str, Any] | None = None
     distinction_notice: str
 
 
