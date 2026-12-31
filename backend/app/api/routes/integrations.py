@@ -1,10 +1,8 @@
 """Computer Vision (Member 2), AI/ML Bridge (Member 3), and Dashboard Overview routes."""
 
 from datetime import datetime
-from email.parser import BytesParser
-from email.policy import default
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ValidationError
@@ -29,71 +27,30 @@ def get_cv_status() -> dict:
     return get_cv_model_status()
 
 
-def _parse_optional_int(val: str | None) -> int | None:
-    if val is None or not val.strip():
-        return None
-    try:
-        return int(val.strip())
-    except ValueError as exc:
-        raise ValidationError(f"Invalid integer form field: {val!r}") from exc
-
-
-def _parse_optional_float(val: str | None) -> float | None:
-    if val is None or not val.strip():
-        return None
-    try:
-        return float(val.strip())
-    except ValueError as exc:
-        raise ValidationError(f"Invalid float form field: {val!r}") from exc
-
-
 @router.post("/cv/analyze")
 async def analyze_cv_satellite_image(
-    request: Request,
+    file: UploadFile = File(..., description="Satellite frame file (.npz, .npy, or .png)."),
+    location_id: int | None = Form(default=None, description="Optional saved location ID."),
+    event_uid: str | None = Form(default=None, description="Optional Storm DNA event UID."),
+    timestamp_utc: str | None = Form(default=None, description="Optional ISO-8601 UTC timestamp (e.g. 2026-12-30T12:00:00Z)."),
+    min_lat: float | None = Form(default=None, description="Optional southern latitude bound."),
+    min_lon: float | None = Form(default=None, description="Optional western longitude bound."),
+    max_lat: float | None = Form(default=None, description="Optional northern latitude bound."),
+    max_lon: float | None = Form(default=None, description="Optional eastern longitude bound."),
     db: Session = Depends(get_db),
 ) -> dict:
     """Run CPU storm-region U-Net segmentation on an uploaded satellite frame (.npz, .npy, .png)."""
-    content_type = request.headers.get("content-type", "")
-    if "multipart/form-data" not in content_type.lower():
-        raise ValidationError("Expected multipart/form-data upload with a 'file' field.")
+    file_bytes = await file.read()
+    filename = file.filename or "upload.png"
 
-    raw_body = await request.body()
-    header_block = f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode("latin-1")
-    message = BytesParser(policy=default).parsebytes(header_block + raw_body)
-
-    filename = "upload.png"
-    file_bytes: bytes | None = None
-    fields: dict[str, str] = {}
-
-    for part in message.iter_parts():
-        field_name = part.get_param("name", header="content-disposition")
-        if not field_name:
-            continue
-        payload = part.get_payload(decode=True) or b""
-        part_filename = part.get_filename()
-        if field_name == "file" or part_filename:
-            filename = part_filename or filename
-            file_bytes = payload
-        else:
-            fields[field_name] = payload.decode("utf-8", errors="replace")
-
-    if file_bytes is None:
-        raise ValidationError("Missing 'file' field in multipart/form-data upload.")
-
-    location_id = _parse_optional_int(fields.get("location_id"))
-    event_uid = fields.get("event_uid") or None
-    ts_raw = fields.get("timestamp_utc")
-    timestamp_utc: datetime | None = None
-    if ts_raw and ts_raw.strip():
+    parsed_ts: datetime | None = None
+    if timestamp_utc is not None and timestamp_utc.strip():
         try:
-            timestamp_utc = datetime.fromisoformat(ts_raw.strip().replace("Z", "+00:00"))
+            parsed_ts = datetime.fromisoformat(timestamp_utc.strip().replace("Z", "+00:00"))
         except ValueError as exc:
-            raise ValidationError(f"Invalid timestamp_utc: {ts_raw!r}") from exc
+            raise ValidationError(f"Invalid timestamp_utc: {timestamp_utc!r}") from exc
 
-    min_lat = _parse_optional_float(fields.get("min_lat"))
-    min_lon = _parse_optional_float(fields.get("min_lon"))
-    max_lat = _parse_optional_float(fields.get("max_lat"))
-    max_lon = _parse_optional_float(fields.get("max_lon"))
+    normalized_event_uid = event_uid.strip() if event_uid and event_uid.strip() else None
 
     geo_bounds = None
     if all(v is not None for v in (min_lat, min_lon, max_lat, max_lon)):
@@ -103,13 +60,14 @@ async def analyze_cv_satellite_image(
             "max_lat": float(max_lat),
             "max_lon": float(max_lon),
         }
+
     return _cv_analyzer.analyze_upload(
         db=db,
         filename=filename,
         content=file_bytes,
         location_id=location_id,
-        event_uid=event_uid,
-        timestamp_utc=timestamp_utc,
+        event_uid=normalized_event_uid,
+        timestamp_utc=parsed_ts,
         geo_bounds=geo_bounds,
     )
 

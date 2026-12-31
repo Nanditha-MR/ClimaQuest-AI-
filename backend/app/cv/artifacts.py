@@ -40,9 +40,16 @@ def load_cv_artifact(
     stem: str = DEFAULT_CV_STEM,
 ) -> tuple[NumpyCompactStormUNet, dict[str, Any]] | None:
     """Load verified CPU CV weights and metadata if both exist; otherwise return None."""
-    weights_path = _safe_path(artifact_dir, f"{stem}.npz")
-    meta_path = _safe_path(artifact_dir, f"{stem}.meta.json")
-    if not weights_path.exists() or not meta_path.exists():
+    candidates = [
+        (_safe_path(artifact_dir, f"{stem}.npz"), _safe_path(artifact_dir, f"{stem}.meta.json")),
+        (_safe_path(artifact_dir, "sevir_storm_unet.npz"), _safe_path(artifact_dir, "sevir_storm_unet.json")),
+    ]
+    weights_path = meta_path = None
+    for w_cand, m_cand in candidates:
+        if w_cand.exists() and m_cand.exists():
+            weights_path, meta_path = w_cand, m_cand
+            break
+    if weights_path is None or meta_path is None:
         return None
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     if not meta.get("model_trained", False):

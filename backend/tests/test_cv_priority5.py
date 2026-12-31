@@ -173,7 +173,15 @@ def test_empty_masks_evaluation_and_postprocessing_geojson() -> None:
     assert ring[0] == ring[-1]
 
 
-def test_api_cv_status_missing_artifact_and_invalid_upload(client) -> None:
+def test_api_cv_status_missing_artifact_and_invalid_upload(client, monkeypatch, tmp_path: Path) -> None:
+    empty_dir = tmp_path / "empty_cv_artifacts"
+    empty_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr("app.api.routes.integrations._cv_analyzer.artifact_dir", empty_dir)
+    monkeypatch.setattr(
+        "app.api.routes.integrations.get_cv_model_status",
+        lambda: get_cv_model_status(artifact_dir=empty_dir),
+    )
+
     status_resp = client.get("/api/v1/cv/status")
     assert status_resp.status_code == 200
     body = status_resp.json()
@@ -181,6 +189,10 @@ def test_api_cv_status_missing_artifact_and_invalid_upload(client) -> None:
     assert body["model_trained"] is False
     assert body["inference_device"] == "cpu"
     assert body["georeferencing_supported"] is True
+
+    # Missing file upload must fail validation (422)
+    missing_resp = client.post("/api/v1/cv/analyze")
+    assert missing_resp.status_code == 422
 
     # Corrupted upload must fail validation (422)
     bad_resp = client.post(
@@ -197,6 +209,52 @@ def test_api_cv_status_missing_artifact_and_invalid_upload(client) -> None:
     )
     assert unavail_resp.status_code == 503
     assert unavail_resp.json()["error_code"] == "model_unavailable"
+
+
+def test_cv_analyze_openapi_multipart_schema_and_trained_inference(client) -> None:
+    schema_resp = client.get("/api/v1/openapi.json")
+    assert schema_resp.status_code == 200
+    openapi = schema_resp.json()
+    op = openapi["paths"]["/api/v1/cv/analyze"]["post"]
+    multipart_schema = op["requestBody"]["content"]["multipart/form-data"]["schema"]
+    if "$ref" in multipart_schema:
+        ref_name = multipart_schema["$ref"].split("/")[-1]
+        multipart_schema = openapi["components"]["schemas"][ref_name]
+
+    props = multipart_schema["properties"]
+    assert "file" in props
+    assert "file" in multipart_schema.get("required", [])
+    for field in ("location_id", "event_uid", "timestamp_utc", "min_lat", "min_lon", "max_lat", "max_lon"):
+        assert field in props
+
+    # Confirm live CV status reports trained artifact if present on disk
+    status_resp = client.get("/api/v1/cv/status")
+    assert status_resp.status_code == 200
+    cv_status = status_resp.json()
+    if cv_status["model_available"]:
+        assert cv_status["model_trained"] is True
+        buf = io.BytesIO()
+        np.savez_compressed(
+            buf,
+            ir069=np.full((192, 192), -4000, dtype=np.int16),
+            ir107=np.full((192, 192), -2500, dtype=np.int16),
+        )
+        analyze_resp = client.post(
+            "/api/v1/cv/analyze",
+            files={"file": ("sevir_frame.npz", buf.getvalue(), "application/octet-stream")},
+            data={
+                "timestamp_utc": "2026-12-31T12:00:00Z",
+                "min_lat": "28.0",
+                "min_lon": "-98.0",
+                "max_lat": "32.0",
+                "max_lon": "-94.0",
+            },
+        )
+        assert analyze_resp.status_code == 200
+        payload = analyze_resp.json()
+        assert payload["status"] == "completed"
+        assert payload["inference_device"] == "cpu"
+        assert payload["georeferenced"] is True
 
 
 def test_analyzer_with_isolated_artifact_and_storm_dna_integration(db_session, tmp_path: Path) -> None:
