@@ -137,6 +137,14 @@ export function AnomalyIntelligencePage() {
         A statistical or ML weather anomaly indicates unusual deviation from local historical baselines — it does <strong>not</strong> automatically represent a disaster or official warning.
       </NoticeBanner>
 
+      {detectMutation.isSuccess && (
+        <NoticeBanner tone="info" title="Detection Run Completed">
+          {detectMutation.data.length > 0
+            ? `Detected ${detectMutation.data.length} anomalous pattern(s) against the ${baselineDays}-day baseline.`
+            : `No unusual anomalies detected in the recent window relative to the ${baselineDays}-day baseline (conditions are within normal range).`}
+        </NoticeBanner>
+      )}
+
       {/* Autoencoder & AI/ML Engine Status */}
       <div className="cq-card p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
