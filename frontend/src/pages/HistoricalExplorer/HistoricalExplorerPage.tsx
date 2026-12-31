@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { format, subDays } from 'date-fns';
 import { MetricLineChart } from '../../components/charts/MetricLineChart';
-import { EmptyState, ErrorState, LoadingState, NoticeBanner, PageHeader, StatCard } from '../../components/common/UI';
+import { EmptyState, LoadingState, NoticeBanner, PageHeader, StatCard } from '../../components/common/UI';
 import { cqApi } from '../../services/endpoints/climaquest';
 import { useAppStore } from '../../store/appStore';
 import { convertTemp, convertWind, formatTemp, formatWind, windLabel } from '../../utils/units';
@@ -60,7 +60,15 @@ export function HistoricalExplorerPage() {
       {query.isLoading ? (
         <LoadingState label="Retrieving historical archive..." />
       ) : query.isError ? (
-        <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+        <div className="space-y-4">
+          <NoticeBanner tone="warning" title="Historical Provider Temporarily Unavailable">
+            Upstream Open-Meteo Archive and fallback historical providers are currently unavailable. No historical weather values have been fabricated.
+          </NoticeBanner>
+          <EmptyState
+            title="Historical archive temporarily unavailable"
+            description="Adjust the date range or retry once the provider rate limit clears."
+          />
+        </div>
       ) : data ? (
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

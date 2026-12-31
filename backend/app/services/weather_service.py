@@ -154,13 +154,93 @@ class WeatherService:
     ) -> dict[str, Any]:
         """Fetch, clean, store, and analyze historical weather for a global location."""
         validate_date_range(start_date, end_date, max_days=366)
-        payload = self.open_meteo.fetch_historical(
-            latitude=location.latitude,
-            longitude=location.longitude,
-            start_date=start_date,
-            end_date=end_date,
-            db=db,
-        )
+        try:
+            payload = self.open_meteo.fetch_historical(
+                latitude=location.latitude,
+                longitude=location.longitude,
+                start_date=start_date,
+                end_date=end_date,
+                db=db,
+            )
+        except ProviderUnavailableError as exc:
+            nasa_res = self.nasa_power.fetch_daily_meteorology(
+                latitude=location.latitude,
+                longitude=location.longitude,
+                start_date=start_date,
+                end_date=end_date,
+                db=db,
+            )
+            valid_records = [
+                r
+                for r in (nasa_res.get("records") or [])
+                if r.get("temperature_c") is not None
+                or r.get("precipitation_mm") is not None
+                or r.get("wind_speed_kmh") is not None
+            ]
+            if not valid_records:
+                raise exc
+
+            fallback_rows = [
+                {
+                    "timestamp_utc": parse_iso_utc(f"{r['date']}T00:00:00Z"),
+                    "temperature_c": r.get("temperature_c"),
+                    "apparent_temperature_c": None,
+                    "humidity_pct": r.get("humidity_pct"),
+                    "precipitation_mm": r.get("precipitation_mm"),
+                    "wind_speed_kmh": r.get("wind_speed_kmh"),
+                    "wind_gusts_kmh": None,
+                    "wind_direction_deg": None,
+                    "pressure_hpa": None,
+                    "cloud_cover_pct": None,
+                    "solar_radiation_wm2": None,
+                    "source_provider": "nasa-power",
+                }
+                for r in valid_records
+            ]
+            df = records_to_dataframe(fallback_rows)
+            featured_df = engineer_time_series_features(df)
+            stats = {
+                var: compute_variable_stats(df[var])
+                for var in CORE_VARIABLES
+                if var in df.columns
+            }
+            seasonal = compute_seasonal_patterns(df)
+            total_n = len(fallback_rows)
+            missing_counts = {
+                var: int(df[var].isna().sum()) if var in df.columns else total_n
+                for var in CORE_VARIABLES
+            }
+            completeness_ratio = {
+                var: round((total_n - missing_counts[var]) / total_n, 4) if total_n > 0 else 0.0
+                for var in CORE_VARIABLES
+            }
+            return {
+                "mode": "historical_explorer",
+                "location": location,
+                "start_date": start_date,
+                "end_date": end_date,
+                "attribution": SourceAttribution(
+                    provider="nasa-power",
+                    data_category="historical_satellite_daily",
+                    fetched_at_utc=utc_now(),
+                    units=CANONICAL_UNITS,
+                    notes=(
+                        "Daily NASA POWER satellite meteorology fallback served because Open-Meteo Archive "
+                        "is temporarily rate-limited/unavailable."
+                    ),
+                ),
+                "quality_summary": {
+                    "total_records": total_n,
+                    "rejected_value_count": 0,
+                    "missing_counts": missing_counts,
+                    "completeness_ratio": completeness_ratio,
+                },
+                "statistics": stats,
+                "seasonal_patterns": seasonal,
+                "hourly_series": self._df_to_chart_records(featured_df),
+                "daily_series": valid_records,
+            }
+
         rows, quality_summary = normalize_open_meteo_hourly(payload, source_provider="open-meteo-archive")
         if not rows:
             raise InsufficientDataError(

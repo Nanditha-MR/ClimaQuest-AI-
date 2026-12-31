@@ -201,3 +201,47 @@ def test_live_monitor_nasa_power_delayed_fallback_when_empty_cache(db_session):
     assert res["latest_provider_conditions"]["temperature_c"] == 24.5
     assert res["latest_provider_conditions"]["pressure_hpa"] is None
     assert res["recent_24h_series"] == []
+
+
+def test_historical_explorer_nasa_power_fallback(db_session):
+    from datetime import date
+
+    loc = Location(
+        name="Bengaluru",
+        country="India",
+        latitude=12.9716,
+        longitude=77.5946,
+        timezone="Asia/Kolkata",
+    )
+    db_session.add(loc)
+    db_session.commit()
+    db_session.refresh(loc)
+
+    om_req = httpx.Request("GET", "https://archive-api.open-meteo.com/v1/archive")
+    failing_om = _SequenceMockClient([httpx.Response(429, headers={"Retry-After": "30"}, request=om_req)])
+    om = OpenMeteoProvider(http_client=failing_om)
+    om.provider_key = "open-meteo-test-hist-fallback"
+
+    nasa_req = httpx.Request("GET", "https://power.larc.nasa.gov/api/temporal/daily/point")
+    nasa_payload = {
+        "properties": {
+            "parameter": {
+                "T2M": {"20261221": 21.0, "20261222": 22.0},
+                "PRECTOTCORR": {"20261221": 0.2, "20261222": 0.0},
+                "WS10M": {"20261221": 2.5, "20261222": 3.0},
+                "RH2M": {"20261221": 70.0, "20261222": 65.0},
+            }
+        }
+    }
+    nasa_client = _SequenceMockClient([httpx.Response(200, json=nasa_payload, request=nasa_req)])
+    nasa = NASAPowerProvider(http_client=nasa_client)
+    nasa.provider_key = "nasa-power-test-hist-ok"
+
+    svc = WeatherService(open_meteo=om, nasa_power=nasa)
+    with patch("app.providers.base.time.sleep"):
+        res = svc.get_historical_explorer(db_session, loc, date(2026, 12, 21), date(2026, 12, 22))
+
+    assert res["attribution"].provider == "nasa-power"
+    assert res["attribution"].data_category == "historical_satellite_daily"
+    assert res["quality_summary"]["total_records"] == 2
+    assert len(res["hourly_series"]) == 2
