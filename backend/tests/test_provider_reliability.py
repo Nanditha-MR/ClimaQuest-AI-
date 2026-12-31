@@ -1,0 +1,156 @@
+"""Regression tests for Open-Meteo 429 rate-limit handling, stale-cache fallback, and degraded DB fallback."""
+
+from datetime import timedelta
+from unittest.mock import patch
+
+import httpx
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from app.core.exceptions import ProviderUnavailableError
+from app.db.base import Base
+from app.models.location import Location
+from app.models.weather import ApiCache, WeatherRecord
+from app.providers.base import BaseWeatherProvider, clear_provider_cooldowns
+from app.providers.open_meteo import OpenMeteoProvider
+from app.services.weather_service import WeatherService
+from app.utils.time_utils import utc_now
+
+
+@pytest.fixture
+def db_session():
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=engine)
+    SessionLocal = sessionmaker(bind=engine)
+    session = SessionLocal()
+    try:
+        clear_provider_cooldowns()
+        yield session
+    finally:
+        clear_provider_cooldowns()
+        session.close()
+
+
+class _SequenceMockClient:
+    def __init__(self, responses: list[httpx.Response]) -> None:
+        self._responses = list(responses)
+        self.calls = 0
+
+    def get(self, url, params=None, headers=None, timeout=None):
+        self.calls += 1
+        idx = min(self.calls - 1, len(self._responses) - 1)
+        return self._responses[idx]
+
+
+def test_429_retry_after_and_exponential_backoff_recovery(db_session):
+    req = httpx.Request("GET", "https://api.open-meteo.com/v1/forecast")
+    client = _SequenceMockClient(
+        [
+            httpx.Response(429, headers={"Retry-After": "2"}, request=req),
+            httpx.Response(200, json={"current": {"temperature_2m": 27.5}}, request=req),
+        ]
+    )
+    provider = BaseWeatherProvider(http_client=client)
+    provider.provider_key = "open-meteo-test-retry"
+
+    with patch("app.providers.base.time.sleep") as mock_sleep:
+        payload = provider.get_json("https://api.open-meteo.com/v1/forecast", params={"q": "1"}, db=db_session)
+
+    assert payload["current"]["temperature_2m"] == 27.5
+    assert client.calls == 2
+    mock_sleep.assert_called_once()
+    assert mock_sleep.call_args[0][0] >= 2.0
+
+
+def test_stale_cache_served_on_429_and_during_cooldown(db_session):
+    req = httpx.Request("GET", "https://api.open-meteo.com/v1/forecast")
+    client = _SequenceMockClient(
+        [
+            httpx.Response(429, headers={"Retry-After": "45"}, request=req),
+        ]
+    )
+    provider = BaseWeatherProvider(http_client=client)
+    provider.provider_key = "open-meteo-test-stale"
+
+    url = "https://api.open-meteo.com/v1/forecast"
+    params = {"latitude": 12.97, "longitude": 77.59}
+    cache_key = provider._build_cache_key(url, params)
+    expired_at = utc_now() - timedelta(minutes=10)
+    db_session.add(
+        ApiCache(
+            cache_key=cache_key,
+            payload_json={"current": {"temperature_2m": 25.4}},
+            created_at_utc=expired_at - timedelta(minutes=15),
+            expires_at_utc=expired_at,
+        )
+    )
+    db_session.commit()
+
+    with patch("app.providers.base.time.sleep"):
+        first = provider.get_json(url, params=params, db=db_session)
+        calls_after_first = client.calls
+        second = provider.get_json(url, params=params, db=db_session)
+
+    assert first["current"]["temperature_2m"] == 25.4
+    assert first["_cache_meta"]["is_stale"] is True
+    assert second["current"]["temperature_2m"] == 25.4
+    assert second["_cache_meta"]["is_stale"] is True
+    assert client.calls == calls_after_first  # Cooldown prevented hammering upstream
+
+
+def test_live_monitor_degraded_fallback_never_uses_historical_reanalysis(db_session):
+    loc = Location(
+        name="Bengaluru",
+        country="India",
+        latitude=12.9716,
+        longitude=77.5946,
+        timezone="Asia/Kolkata",
+    )
+    db_session.add(loc)
+    db_session.commit()
+    db_session.refresh(loc)
+
+    # Insert ONLY historical_reanalysis data first -> must NOT be returned as live weather!
+    db_session.add(
+        WeatherRecord(
+            location_id=loc.id,
+            timestamp_utc=utc_now() - timedelta(days=5),
+            source_provider="open-meteo-archive",
+            data_category="historical_reanalysis",
+            resolution="hourly",
+            temperature_c=19.0,
+        )
+    )
+    db_session.commit()
+
+    req = httpx.Request("GET", "https://api.open-meteo.com/v1/forecast")
+    failing_client = _SequenceMockClient([httpx.Response(429, headers={"Retry-After": "30"}, request=req)])
+    om = OpenMeteoProvider(http_client=failing_client)
+    om.provider_key = "open-meteo-test-live-fallback"
+    svc = WeatherService(open_meteo=om)
+
+    with patch("app.providers.base.time.sleep"):
+        with pytest.raises(ProviderUnavailableError):
+            svc.get_live_monitor(db_session, loc)
+
+    # Now insert stored latest_provider_data -> should be served as cached_degraded
+    db_session.add(
+        WeatherRecord(
+            location_id=loc.id,
+            timestamp_utc=utc_now() - timedelta(hours=1),
+            source_provider="open-meteo-forecast",
+            data_category="latest_provider_data",
+            resolution="hourly",
+            temperature_c=28.2,
+            humidity_pct=45.0,
+            wind_speed_kmh=11.0,
+            pressure_hpa=1012.0,
+        )
+    )
+    db_session.commit()
+
+    res = svc.get_live_monitor(db_session, loc)
+    assert res["data_status"] == "cached_degraded"
+    assert res["latest_provider_conditions"]["temperature_c"] == 28.2
+    assert len(res["recent_24h_series"]) == 1

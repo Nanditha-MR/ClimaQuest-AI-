@@ -96,6 +96,7 @@ export function OverviewPage() {
     queryFn: () => cqApi.liveMonitor(selectedLocationId!),
     enabled: selectedLocationId !== null,
     staleTime: 60_000,
+    retry: 1,
   });
 
   const forecastQuery = useQuery({
@@ -103,6 +104,7 @@ export function OverviewPage() {
     queryFn: () => cqApi.forecastExplorer(selectedLocationId!, 5),
     enabled: selectedLocationId !== null,
     staleTime: 120_000,
+    retry: 1,
   });
 
   const hazardsQuery = useQuery({
@@ -137,6 +139,7 @@ export function OverviewPage() {
     queryFn: () => cqApi.compareLocations(locationIds.slice(0, 10)),
     enabled: locationIds.length >= 2 && mapLayer !== 'locations',
     staleTime: 120_000,
+    retry: 1,
   });
 
   if (overviewQuery.isLoading) return <LoadingState label="Initializing Global Meteorological Intelligence Command Centre..." />;
@@ -367,7 +370,7 @@ export function OverviewPage() {
                     const p = Number(h.precipitation_mm ?? 0);
                     return (
                       <div key={i} className="rounded-lg border border-[#1B3438]/80 bg-[#0C171B]/75 py-1.5 px-1">
-                        <div className="font-mono text-[#91AAA9]">{formatShortHour(String(h.timestamp_utc ?? ''))}</div>
+                        <div className="font-mono text-[#91AAA9]">{formatShortHour(String(h.valid_time_utc ?? h.timestamp_utc ?? ''))}</div>
                         <div className="my-1 flex justify-center">
                           {p > 0.2 ? (
                             <CloudRain className="h-3.5 w-3.5 text-[#42D6C3]" />
@@ -532,10 +535,27 @@ export function OverviewPage() {
         <EmptyState title="No location selected" description="Select a global location to display telemetry gauges and evolution charts." />
       ) : liveQuery.isLoading ? (
         <LoadingState label="Loading operational telemetry..." />
-      ) : liveQuery.isError ? (
-        <ErrorState error={liveQuery.error} onRetry={() => void liveQuery.refetch()} />
       ) : (
         <section className="space-y-4">
+          {(liveQuery.isError || forecastQuery.isError || (live as { data_status?: string } | undefined)?.data_status === 'stale_cache' || (live as { data_status?: string } | undefined)?.data_status === 'cached_degraded') && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E6B566]/40 bg-[#E6B566]/10 px-4 py-2.5 text-xs text-[#E6B566]">
+              <div>
+                <span className="font-semibold">Provider Notice:</span>{' '}
+                {liveQuery.isError
+                  ? 'Upstream Open-Meteo is temporarily rate-limited or unavailable. Showing remaining platform intelligence without fabricating weather values.'
+                  : 'Serving cached provider data while upstream Open-Meteo is rate-limited or degraded.'}
+              </div>
+              <button
+                onClick={() => {
+                  void liveQuery.refetch();
+                  void forecastQuery.refetch();
+                }}
+                className="rounded-lg border border-[#E6B566]/50 px-2.5 py-1 font-medium hover:bg-[#E6B566]/20"
+              >
+                Retry Provider
+              </button>
+            </div>
+          )}
           {/* Six Circular Telemetry Gauges */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <TelemetryRingGauge
