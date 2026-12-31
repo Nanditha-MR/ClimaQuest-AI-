@@ -81,19 +81,33 @@ class UncertaintyService:
         loaded = load_uncertainty_calibrator_artifact()
         if loaded is None:
             return None
+
         calibrator, meta = loaded
         var_eval = (meta.get("variables") or {}).get(variable)
+
         if not var_eval or var_eval.get("status") != "calibrated":
             return None
+
         interval_sample = None
-        if spread_series:
-            pt = float(spread_series[0]["mean"])
+        now = utc_now()
+
+        future_records = [
+            record
+            for record in spread_series
+            if ensure_utc(parse_iso_utc(record["valid_time_utc"])) >= now
+        ]
+
+        if future_records:
+            next_record = future_records[0]
+            pt = float(next_record["mean"])
+
             interval_sample = {
-                "valid_time_utc": spread_series[0]["valid_time_utc"],
+                "valid_time_utc": next_record["valid_time_utc"],
                 "point_mean": pt,
                 "interval_80": calibrator.build_interval(variable, pt, 24.0, "80%"),
                 "interval_90": calibrator.build_interval(variable, pt, 24.0, "90%"),
             }
+
         return {
             "available": True,
             "model_name": meta.get("model_name"),
