@@ -7,6 +7,7 @@ from app.db.base import Base
 from app.db.migrations import run_non_destructive_migrations
 from app.db.session import SessionLocal, engine
 import app.models  # noqa: F401  # Ensures all ORM tables are registered with Base
+from app.models.location import Location
 from app.models.provider import ProviderStatus
 
 
@@ -110,6 +111,45 @@ def seed_providers(db: Session) -> None:
     db.commit()
 
 
+DEFAULT_GLOBAL_LOCATIONS = [
+    {"name": "Bengaluru", "country": "India", "admin1": "Karnataka", "latitude": 12.97194, "longitude": 77.59369, "timezone": "Asia/Kolkata", "elevation_m": 920.0},
+    {"name": "Tokyo", "country": "Japan", "admin1": "Tokyo", "latitude": 35.6895, "longitude": 139.6917, "timezone": "Asia/Tokyo", "elevation_m": 40.0},
+    {"name": "Singapore", "country": "Singapore", "admin1": "Central Singapore", "latitude": 1.3521, "longitude": 103.8198, "timezone": "Asia/Singapore", "elevation_m": 15.0},
+    {"name": "London", "country": "United Kingdom", "admin1": "England", "latitude": 51.5072, "longitude": -0.1276, "timezone": "Europe/London", "elevation_m": 11.0},
+    {"name": "New York", "country": "United States", "admin1": "New York", "latitude": 40.7128, "longitude": -74.0060, "timezone": "America/New_York", "elevation_m": 10.0},
+    {"name": "Miami", "country": "United States", "admin1": "Florida", "latitude": 25.7617, "longitude": -80.1918, "timezone": "America/New_York", "elevation_m": 2.0},
+    {"name": "São Paulo", "country": "Brazil", "admin1": "São Paulo", "latitude": -23.5505, "longitude": -46.6333, "timezone": "America/Sao_Paulo", "elevation_m": 760.0},
+    {"name": "Cairo", "country": "Egypt", "admin1": "Cairo", "latitude": 30.0444, "longitude": 31.2357, "timezone": "Africa/Cairo", "elevation_m": 23.0},
+    {"name": "Sydney", "country": "Australia", "admin1": "New South Wales", "latitude": -33.8688, "longitude": 151.2093, "timezone": "Australia/Sydney", "elevation_m": 19.0},
+    {"name": "Reykjavik", "country": "Iceland", "admin1": "Capital Region", "latitude": 64.1466, "longitude": -21.9426, "timezone": "Atlantic/Reykjavik", "elevation_m": 14.0},
+]
+
+
+def seed_default_locations(db: Session) -> None:
+    """Idempotently ensure global starter stations exist across continents."""
+    existing_all = db.query(Location).all()
+    for loc in DEFAULT_GLOBAL_LOCATIONS:
+        already = any(
+            abs(e.latitude - loc["latitude"]) < 0.15 and abs(e.longitude - loc["longitude"]) < 0.15
+            for e in existing_all
+        )
+        if not already:
+            db.add(
+                Location(
+                    name=loc["name"],
+                    country=loc["country"],
+                    admin1=loc["admin1"],
+                    latitude=loc["latitude"],
+                    longitude=loc["longitude"],
+                    timezone=loc["timezone"],
+                    elevation_m=loc["elevation_m"],
+                    source_provider="curated-seed",
+                    is_saved=True,
+                )
+            )
+    db.commit()
+
+
 def init_database(bind_engine=engine) -> None:
     """Create missing database tables, apply non-destructive migrations, and seed providers."""
     Base.metadata.create_all(bind=bind_engine)
@@ -117,5 +157,6 @@ def init_database(bind_engine=engine) -> None:
     db = SessionLocal() if bind_engine is engine else Session(bind=bind_engine)
     try:
         seed_providers(db)
+        seed_default_locations(db)
     finally:
         db.close()

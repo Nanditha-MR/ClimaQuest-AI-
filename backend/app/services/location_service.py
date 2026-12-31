@@ -2,6 +2,7 @@
 
 from typing import Any
 
+import httpx
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import NotFoundError, ProviderUnavailableError
@@ -20,24 +21,58 @@ class LocationService:
         self.open_meteo = open_meteo or OpenMeteoProvider()
 
     def search_global(self, query: str, count: int = 10, db: Session | None = None) -> list[GeocodingResult]:
-        """Search global locations via Open-Meteo Geocoding API."""
-        raw_results = self.open_meteo.search_locations(query=query, count=count, db=db)
-        results: list[GeocodingResult] = []
-        for item in raw_results:
-            lat, lon = validate_coordinates(item["latitude"], item["longitude"])
-            results.append(
-                GeocodingResult(
-                    external_id=str(item.get("id")) if item.get("id") is not None else None,
-                    name=item["name"],
-                    country=item.get("country"),
-                    admin1=item.get("admin1"),
-                    latitude=lat,
-                    longitude=lon,
-                    timezone=item.get("timezone") or "UTC",
-                    elevation_m=item.get("elevation"),
+        """Search global locations via Open-Meteo Geocoding API with Nominatim fallback."""
+        try:
+            raw_results = self.open_meteo.search_locations(query=query, count=count, db=db)
+            results: list[GeocodingResult] = []
+            for item in raw_results:
+                lat, lon = validate_coordinates(item["latitude"], item["longitude"])
+                results.append(
+                    GeocodingResult(
+                        external_id=str(item.get("id")) if item.get("id") is not None else None,
+                        name=item["name"],
+                        country=item.get("country"),
+                        admin1=item.get("admin1"),
+                        latitude=lat,
+                        longitude=lon,
+                        timezone=item.get("timezone") or "UTC",
+                        elevation_m=item.get("elevation"),
+                    )
                 )
-            )
-        return results
+            return results
+        except ProviderUnavailableError:
+            with httpx.Client(timeout=10.0) as client:
+                resp = client.get(
+                    "https://nominatim.openstreetmap.org/search",
+                    params={"q": query, "format": "json", "addressdetails": 1, "limit": count},
+                    headers={"User-Agent": "ClimaQuest-AI/1.0 (global-weather-platform)"},
+                )
+                resp.raise_for_status()
+                nom_items = resp.json() or []
+            results = []
+            for item in nom_items:
+                lat, lon = validate_coordinates(float(item["lat"]), float(item["lon"]))
+                addr = item.get("address") or {}
+                name = (
+                    addr.get("city")
+                    or addr.get("town")
+                    or addr.get("village")
+                    or addr.get("state")
+                    or str(item.get("display_name", query)).split(",")[0].strip()
+                )
+                results.append(
+                    GeocodingResult(
+                        external_id=f"nom-{item.get('place_id')}",
+                        name=name,
+                        country=addr.get("country"),
+                        admin1=addr.get("state"),
+                        latitude=lat,
+                        longitude=lon,
+                        timezone="UTC",
+                        elevation_m=None,
+                    )
+                )
+            return results
 
     def enrich_metadata(
         self,
