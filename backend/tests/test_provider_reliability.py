@@ -245,3 +245,34 @@ def test_historical_explorer_nasa_power_fallback(db_session):
     assert res["attribution"].data_category == "historical_satellite_daily"
     assert res["quality_summary"]["total_records"] == 2
     assert len(res["hourly_series"]) == 2
+
+
+def test_expired_cache_refresh_updates_without_integrity_error(db_session):
+    req = httpx.Request("GET", "https://api.open-meteo.com/v1/forecast")
+    client = _SequenceMockClient(
+        [
+            httpx.Response(200, json={"current": {"temperature_2m": 31.2}}, request=req),
+        ]
+    )
+    provider = BaseWeatherProvider(http_client=client)
+    provider.provider_key = "open-meteo-test-refresh"
+
+    url = "https://api.open-meteo.com/v1/forecast"
+    params = {"latitude": 12.97, "longitude": 77.59}
+    cache_key = provider._build_cache_key(url, params)
+    expired_at = utc_now() - timedelta(minutes=10)
+    db_session.add(
+        ApiCache(
+            cache_key=cache_key,
+            payload_json={"current": {"temperature_2m": 22.0}},
+            created_at_utc=expired_at - timedelta(minutes=15),
+            expires_at_utc=expired_at,
+        )
+    )
+    db_session.commit()
+
+    payload = provider.get_json(url, params=params, db=db_session)
+    assert payload["current"]["temperature_2m"] == 31.2
+    row = db_session.query(ApiCache).filter(ApiCache.cache_key == cache_key).first()
+    assert row is not None
+    assert row.payload_json["current"]["temperature_2m"] == 31.2

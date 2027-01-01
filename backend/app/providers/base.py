@@ -9,6 +9,7 @@ import time
 from typing import Any
 
 import httpx
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -198,15 +199,27 @@ class BaseWeatherProvider:
 
                     if use_cache and db is not None:
                         ttl = cache_ttl_seconds or settings.CACHE_TTL_SECONDS
-                        db.merge(
-                            ApiCache(
-                                cache_key=cache_key,
-                                payload_json=payload,
-                                created_at_utc=now,
-                                expires_at_utc=now + timedelta(seconds=ttl),
+                        try:
+                            existing_cache = (
+                                db.query(ApiCache).filter(ApiCache.cache_key == cache_key).first()
                             )
-                        )
-                        db.commit()
+                            if existing_cache is None:
+                                db.add(
+                                    ApiCache(
+                                        cache_key=cache_key,
+                                        payload_json=payload,
+                                        created_at_utc=now,
+                                        expires_at_utc=now + timedelta(seconds=ttl),
+                                    )
+                                )
+                            else:
+                                existing_cache.payload_json = payload
+                                existing_cache.created_at_utc = now
+                                existing_cache.expires_at_utc = now + timedelta(seconds=ttl)
+                            db.commit()
+                        except IntegrityError:
+                            db.rollback()
+                            logger.warning("Cache upsert conflict for key '%s'; continuing without failing request.", cache_key)
 
                     return payload
 
