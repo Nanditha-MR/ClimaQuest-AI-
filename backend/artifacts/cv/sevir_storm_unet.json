@@ -1,0 +1,50 @@
+{
+  "model_name": "sevir_compact_unet_2ch",
+  "model_trained": true,
+  "artifact_version": "1.0.0",
+  "architecture": "CompactStormUNet (2->16->32->64->32->16->1)",
+  "input_channels": [
+    "ir069",
+    "ir107"
+  ],
+  "input_dimensions": [
+    192,
+    192,
+    2
+  ],
+  "training_dataset": "SEVIR Pilot Subset (ir069 + ir107 + VIL proxy masks)",
+  "supervision_type": "radar_vil_proxy_mask",
+  "supervision_note": "Trained on NEXRAD VIL >= 74 proxy masks, not human-annotated storm boundaries.",
+  "selected_threshold": 0.4,
+  "train_frames": 312,
+  "val_frames": 52,
+  "test_frames": 104,
+  "evaluation_metrics": {
+    "validation_proxy": {
+      "dice": 0.47490306865948034,
+      "iou": 0.3113920557443212,
+      "precision": 0.3240882463814077,
+      "recall": 0.8882522147840319,
+      "f1": 0.47490306865948034,
+      "confusion_matrix": {
+        "tp": 270813,
+        "fp": 564802,
+        "tn": 1047243,
+        "fn": 34070
+      }
+    },
+    "held_out_test_proxy": {
+      "dice": 0.519637177112994,
+      "iou": 0.3510201479523761,
+      "precision": 0.3616068815362102,
+      "recall": 0.9230156712794035,
+      "f1": 0.5196371771129941,
+      "confusion_matrix": {
+        "tp": 1013114,
+        "fp": 1788586,
+        "tn": 947657,
+        "fn": 84499
+      }
+    }
+  }
+}

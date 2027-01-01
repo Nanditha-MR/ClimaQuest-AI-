@@ -1,0 +1,205 @@
+{
+  "model_name": "member3_hazard_classifier",
+  "model_version": "1.0.0",
+  "trained": true,
+  "evaluated": true,
+  "trained_at_utc": "2026-12-31T10:43:46.910973+00:00",
+  "algorithm": "Per-hazard RandomForestClassifier (n_estimators=60, max_depth=8, class_weight=balanced)",
+  "label_source": "rule_and_percentile_proxy_pseudo_labels",
+  "supervision_disclaimer": "Trained on proxy pseudo-labels derived from physical thresholds and local percentiles on historical_reanalysis records; does NOT represent real-world disaster ground-truth labels.",
+  "feature_names": [
+    "temperature_c",
+    "humidity_pct",
+    "precipitation_mm",
+    "wind_speed_kmh",
+    "wind_gusts_kmh",
+    "pressure_hpa",
+    "precip_3h_mm",
+    "pressure_drop_3h_hpa"
+  ],
+  "training_samples": 7475,
+  "validation_samples": 1602,
+  "test_samples": 1603,
+  "per_hazard_metrics": {
+    "heavy_rainfall_flood": {
+      "train_positive_count": 103,
+      "val_positive_count": 14,
+      "test_positive_count": 6,
+      "validation_proxy": {
+        "precision": 0.7143,
+        "recall": 0.7143,
+        "f1": 0.7143
+      },
+      "held_out_test_proxy": {
+        "precision": 0.5714,
+        "recall": 0.6667,
+        "f1": 0.6154,
+        "confusion_matrix": {
+          "labels": [
+            "low",
+            "elevated"
+          ],
+          "matrix": [
+            [
+              1594,
+              3
+            ],
+            [
+              2,
+              4
+            ]
+          ]
+        },
+        "per_class": {
+          "low": {
+            "precision": 0.9987,
+            "recall": 0.9981,
+            "f1": 0.9984,
+            "support": 1597
+          },
+          "elevated": {
+            "precision": 0.5714,
+            "recall": 0.6667,
+            "f1": 0.6154,
+            "support": 6
+          }
+        }
+      }
+    },
+    "cyclone_storm": {
+      "train_positive_count": 31,
+      "val_positive_count": 5,
+      "test_positive_count": 4,
+      "validation_proxy": {
+        "precision": 1.0,
+        "recall": 0.2,
+        "f1": 0.3333
+      },
+      "held_out_test_proxy": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "confusion_matrix": {
+          "labels": [
+            "low",
+            "elevated"
+          ],
+          "matrix": [
+            [
+              1599,
+              0
+            ],
+            [
+              4,
+              0
+            ]
+          ]
+        },
+        "per_class": {
+          "low": {
+            "precision": 0.9975,
+            "recall": 1.0,
+            "f1": 0.9988,
+            "support": 1599
+          },
+          "elevated": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 4
+          }
+        }
+      }
+    },
+    "heatwave": {
+      "train_positive_count": 765,
+      "val_positive_count": 161,
+      "test_positive_count": 128,
+      "validation_proxy": {
+        "precision": 0.7826,
+        "recall": 0.7826,
+        "f1": 0.7826
+      },
+      "held_out_test_proxy": {
+        "precision": 0.812,
+        "recall": 0.7422,
+        "f1": 0.7755,
+        "confusion_matrix": {
+          "labels": [
+            "low",
+            "elevated"
+          ],
+          "matrix": [
+            [
+              1453,
+              22
+            ],
+            [
+              33,
+              95
+            ]
+          ]
+        },
+        "per_class": {
+          "low": {
+            "precision": 0.9778,
+            "recall": 0.9851,
+            "f1": 0.9814,
+            "support": 1475
+          },
+          "elevated": {
+            "precision": 0.812,
+            "recall": 0.7422,
+            "f1": 0.7755,
+            "support": 128
+          }
+        }
+      }
+    },
+    "severe_wind": {
+      "train_positive_count": 897,
+      "val_positive_count": 34,
+      "test_positive_count": 18,
+      "validation_proxy": {
+        "precision": 0.6471,
+        "recall": 0.6471,
+        "f1": 0.6471
+      },
+      "held_out_test_proxy": {
+        "precision": 0.8333,
+        "recall": 0.8333,
+        "f1": 0.8333,
+        "confusion_matrix": {
+          "labels": [
+            "low",
+            "elevated"
+          ],
+          "matrix": [
+            [
+              1582,
+              3
+            ],
+            [
+              3,
+              15
+            ]
+          ]
+        },
+        "per_class": {
+          "low": {
+            "precision": 0.9981,
+            "recall": 0.9981,
+            "f1": 0.9981,
+            "support": 1585
+          },
+          "elevated": {
+            "precision": 0.8333,
+            "recall": 0.8333,
+            "f1": 0.8333,
+            "support": 18
+          }
+        }
+      }
+    }
+  }
+}

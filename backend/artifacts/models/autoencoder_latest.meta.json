@@ -1,0 +1,61 @@
+{
+  "model_name": "tabular_weather_autoencoder",
+  "model_version": "1.0.0",
+  "trained_at_utc": "2026-12-25T13:54:31.308668+00:00",
+  "feature_names": [
+    "temperature_c",
+    "humidity_pct",
+    "precipitation_mm",
+    "wind_speed_kmh",
+    "pressure_hpa"
+  ],
+  "bottleneck_dim": 2,
+  "hidden_layer_sizes": [
+    8,
+    2,
+    8
+  ],
+  "training_samples": 5863,
+  "validation_samples": 1256,
+  "test_samples": 1257,
+  "train_time_start_utc": "2026-01-01T00:00:00+00:00",
+  "train_time_end_utc": "2026-09-02T06:00:00+00:00",
+  "threshold_p95": 0.991419,
+  "threshold_p99": 1.848421,
+  "selected_threshold": 1.848421,
+  "threshold_selection_reason": "Selected 99th percentile of validation reconstruction MSE to limit false-positive alerts on normal weather variability (95th percentile also recorded for sensitivity analysis).",
+  "validation_metrics": {
+    "mean_mse": 0.270499,
+    "median_mse": 0.138569,
+    "std_mse": 0.39129,
+    "p95_mse": 0.991419,
+    "p99_mse": 1.848421,
+    "max_mse": 5.220935,
+    "flagged_count_at_p95": 63,
+    "flagged_count_at_p99": 13,
+    "flagged_rate_at_p99": 0.0104
+  },
+  "test_metrics": {
+    "mean_mse": 0.264914,
+    "median_mse": 0.165829,
+    "std_mse": 0.298377,
+    "p95_mse": 0.869863,
+    "p99_mse": 1.490579,
+    "max_mse": 2.449853,
+    "flagged_count_at_p95": 47,
+    "flagged_count_at_p99": 3,
+    "flagged_rate_at_p99": 0.0024,
+    "synthetic_proxy_benchmark": {
+      "evaluation_type": "controlled_synthetic_injection_proxy",
+      "disclaimer": "Evaluated against controlled 4.5-sigma synthetic perturbations on held-out test rows; does NOT represent real-world disaster ground-truth labels.",
+      "normal_count": 1257,
+      "injected_count": 12,
+      "threshold_used": 1.848421,
+      "precision": 0.8,
+      "recall": 1.0,
+      "f1": 0.8889,
+      "false_positive_rate_on_normal_test": 0.0024
+    }
+  },
+  "is_evaluated_on_held_out_test": true
+}

@@ -1,0 +1,159 @@
+{
+  "model_name": "member3_conformal_uncertainty_calibrator",
+  "model_version": "1.0.0",
+  "trained": true,
+  "evaluated": true,
+  "trained_at_utc": "2026-12-31T10:43:47.560025+00:00",
+  "algorithm": "Split-Conformal Residual Quantile Calibration (80% and 90% nominal intervals by lead bucket)",
+  "dataset_note": "Calibrated chronologically (70% calibration / 30% held-out test) on ForecastRun errors where issue_time < valid_time.",
+  "variables": {
+    "temperature_c": {
+      "status": "calibrated",
+      "calibration_samples": 779,
+      "held_out_test_samples": 335,
+      "coverage_metrics": {
+        "80%": {
+          "nominal_coverage": 0.8,
+          "empirical_coverage": 0.8209,
+          "mean_interval_width": 2.4925,
+          "half_width_global": 1.0
+        },
+        "90%": {
+          "nominal_coverage": 0.9,
+          "empirical_coverage": 0.9493,
+          "mean_interval_width": 3.3625,
+          "half_width_global": 1.4
+        }
+      },
+      "half_widths_by_bucket": {
+        "0-24h": {
+          "80%": 0.6,
+          "90%": 0.7
+        },
+        "24-48h": {
+          "80%": 1.0,
+          "90%": 1.3495
+        },
+        "48-72h": {
+          "80%": 1.0,
+          "90%": 1.2
+        },
+        "72+h": {
+          "80%": 1.3,
+          "90%": 1.7797
+        }
+      }
+    },
+    "precipitation_mm": {
+      "status": "calibrated",
+      "calibration_samples": 779,
+      "held_out_test_samples": 335,
+      "coverage_metrics": {
+        "80%": {
+          "nominal_coverage": 0.8,
+          "empirical_coverage": 1.0,
+          "mean_interval_width": 0.0,
+          "half_width_global": 0.0
+        },
+        "90%": {
+          "nominal_coverage": 0.9,
+          "empirical_coverage": 1.0,
+          "mean_interval_width": 0.0,
+          "half_width_global": 0.0
+        }
+      },
+      "half_widths_by_bucket": {
+        "0-24h": {
+          "80%": 0.0,
+          "90%": 0.0
+        },
+        "24-48h": {
+          "80%": 0.0,
+          "90%": 0.0
+        },
+        "48-72h": {
+          "80%": 0.0,
+          "90%": 0.0
+        },
+        "72+h": {
+          "80%": 0.0,
+          "90%": 0.0
+        }
+      }
+    },
+    "wind_speed_kmh": {
+      "status": "calibrated",
+      "calibration_samples": 779,
+      "held_out_test_samples": 335,
+      "coverage_metrics": {
+        "80%": {
+          "nominal_coverage": 0.8,
+          "empirical_coverage": 0.8746,
+          "mean_interval_width": 6.1353,
+          "half_width_global": 2.5
+        },
+        "90%": {
+          "nominal_coverage": 0.9,
+          "empirical_coverage": 0.9493,
+          "mean_interval_width": 8.0424,
+          "half_width_global": 3.4
+        }
+      },
+      "half_widths_by_bucket": {
+        "0-24h": {
+          "80%": 1.7,
+          "90%": 2.4
+        },
+        "24-48h": {
+          "80%": 2.2,
+          "90%": 2.7
+        },
+        "48-72h": {
+          "80%": 3.0993,
+          "90%": 3.9
+        },
+        "72+h": {
+          "80%": 3.1,
+          "90%": 4.1
+        }
+      }
+    },
+    "pressure_hpa": {
+      "status": "calibrated",
+      "calibration_samples": 779,
+      "held_out_test_samples": 335,
+      "coverage_metrics": {
+        "80%": {
+          "nominal_coverage": 0.8,
+          "empirical_coverage": 0.6925,
+          "mean_interval_width": 2.114,
+          "half_width_global": 0.9
+        },
+        "90%": {
+          "nominal_coverage": 0.9,
+          "empirical_coverage": 0.8269,
+          "mean_interval_width": 2.5711,
+          "half_width_global": 1.2
+        }
+      },
+      "half_widths_by_bucket": {
+        "0-24h": {
+          "80%": 0.6,
+          "90%": 0.9
+        },
+        "24-48h": {
+          "80%": 0.7,
+          "90%": 0.9
+        },
+        "48-72h": {
+          "80%": 0.9,
+          "90%": 1.2992
+        },
+        "72+h": {
+          "80%": 1.1,
+          "90%": 1.3
+        }
+      }
+    }
+  }
+}
